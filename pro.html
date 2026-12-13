@@ -1444,10 +1444,10 @@
                 return s;
             };
 
-            // ---------- AUTO-BATCH mode: keep almost the whole small window ----------
+            // ---------- AUTO-BATCH mode: take most of the small consecutive window ----------
             if (isAutoBatch) {
-                // For the small consecutive auto-batch windows we already want most moves
-                const TARGET_AUTO = Math.min(rangeIndices.length, Math.max(5, Math.round(rangeIndices.length * 0.7)));
+                // Take ~80% of the auto-batch window so almost every move is covered
+                const TARGET_AUTO = Math.min(rangeIndices.length, Math.max(6, Math.round(rangeIndices.length * 0.80)));
                 if (mustInclude.size >= TARGET_AUTO) {
                     return Array.from(mustInclude).sort((a, b) => a - b);
                 }
@@ -1460,11 +1460,11 @@
             }
 
             // ---------- MANUAL selection: aim for ~40% of the clicked range ----------
+            // Example: 20 moves selected → ~8 moves; 30 moves → ~12 moves; 50 moves → 18 moves
             const rangeLen = rangeIndices.length;
-            // 40% of the selected moves, with sensible floor and ceiling
             let TARGET = Math.round(rangeLen * 0.40);
-            TARGET = Math.max(4, Math.min(TARGET, 18));          // never less than 4, never more than 18
-            const MAX = Math.min(rangeLen, TARGET + 2);          // small flexibility
+            TARGET = Math.max(5, Math.min(TARGET, 20));          // floor 5, ceiling 20
+            const MAX = Math.min(rangeLen, TARGET + 3);
 
             // If symbols + structural points already exceed target, keep the highest-scored ones
             if (mustInclude.size >= TARGET) {
@@ -1476,14 +1476,14 @@
             }
 
             // Fill the remaining slots with evenly spaced ordinary moves
-            // (keeps chronological order and good coverage of the whole range)
+            // so the whole selected range is represented
             const remaining = rangeIndices.filter(i => !mustInclude.has(i));
             const need = TARGET - mustInclude.size;
 
             if (remaining.length <= need) {
                 remaining.forEach(i => mustInclude.add(i));
             } else {
-                // Evenly sample the remaining moves
+                // Evenly sample across the remaining moves
                 const step = remaining.length / need;
                 for (let k = 0; k < need; k++) {
                     const idx = Math.min(remaining.length - 1, Math.floor(k * step));
