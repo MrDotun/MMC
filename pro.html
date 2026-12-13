@@ -1411,7 +1411,8 @@
             // Resolve the candidate window (auto-batch or manual selection)
             let rangeIndices = [];
             const auto = (typeof getAutoBatchIndices === 'function') ? getAutoBatchIndices() : null;
-            if (auto && auto.length) {
+            const isAutoBatch = !!(auto && auto.length);
+            if (isAutoBatch) {
                 rangeIndices = auto.slice();
             } else {
                 if (selStart === null) return [];
@@ -1432,21 +1433,40 @@
                 if (/[!?]|\$\d+|\+=|=\+|[\+\-]\/|[\-\+]\/|[±∓∞]/.test(c.target || "")) mustInclude.add(i);
             });
 
-            // Target 4–6 moves, in order through the window (do not jump to late moves)
-            const TARGET = 5;
-            const MAX = 6;
-
+            // Scoring: highest priority = moves with GM signs / symbols
             const scoreMove = (i) => {
                 const c = globalChunks[i];
                 if (!c) return 0;
                 let s = 0;
-                if (/[!?]|\$\d+|[±∓∞]/.test(c.target || "")) s += 5;
+                if (/[!?]|\$\d+|[±∓∞]|\+\/=|=\/\+|=\+|=\-|[\+\-]\/|[\-\+]\/|∞/.test(c.target || "")) s += 10;
                 if (c.isVariationEnd) s += 4;
                 if (c.isVariationStart) s += 2;
                 return s;
             };
 
-            // If must-include alone is already large, keep the best-scored but preserve order
+            // ---------- AUTO-BATCH mode: keep almost the whole small window ----------
+            if (isAutoBatch) {
+                // For the small consecutive auto-batch windows we already want most moves
+                const TARGET_AUTO = Math.min(rangeIndices.length, Math.max(5, Math.round(rangeIndices.length * 0.7)));
+                if (mustInclude.size >= TARGET_AUTO) {
+                    return Array.from(mustInclude).sort((a, b) => a - b);
+                }
+                const remaining = rangeIndices.filter(i => !mustInclude.has(i));
+                let need = TARGET_AUTO - mustInclude.size;
+                for (let k = 0; k < need && remaining.length; k++) {
+                    mustInclude.add(remaining.shift());
+                }
+                return Array.from(mustInclude).sort((a, b) => a - b);
+            }
+
+            // ---------- MANUAL selection: aim for ~40% of the clicked range ----------
+            const rangeLen = rangeIndices.length;
+            // 40% of the selected moves, with sensible floor and ceiling
+            let TARGET = Math.round(rangeLen * 0.40);
+            TARGET = Math.max(4, Math.min(TARGET, 18));          // never less than 4, never more than 18
+            const MAX = Math.min(rangeLen, TARGET + 2);          // small flexibility
+
+            // If symbols + structural points already exceed target, keep the highest-scored ones
             if (mustInclude.size >= TARGET) {
                 if (mustInclude.size > MAX) {
                     const ranked = Array.from(mustInclude).sort((a, b) => scoreMove(b) - scoreMove(a));
@@ -1455,15 +1475,20 @@
                 return Array.from(mustInclude).sort((a, b) => a - b);
             }
 
-            // Fill gaps in chronological order so batch 1 starts at the beginning of the window
-            const remaining = rangeIndices.filter(i => !mustInclude.has(i)); // already sorted ascending
-            let need = TARGET - mustInclude.size;
-            for (let k = 0; k < need && remaining.length; k++) {
-                mustInclude.add(remaining.shift());
-            }
-            // Ensure at least 4 when the window has enough moves
-            while (mustInclude.size < Math.min(4, rangeIndices.length) && remaining.length) {
-                mustInclude.add(remaining.shift());
+            // Fill the remaining slots with evenly spaced ordinary moves
+            // (keeps chronological order and good coverage of the whole range)
+            const remaining = rangeIndices.filter(i => !mustInclude.has(i));
+            const need = TARGET - mustInclude.size;
+
+            if (remaining.length <= need) {
+                remaining.forEach(i => mustInclude.add(i));
+            } else {
+                // Evenly sample the remaining moves
+                const step = remaining.length / need;
+                for (let k = 0; k < need; k++) {
+                    const idx = Math.min(remaining.length - 1, Math.floor(k * step));
+                    mustInclude.add(remaining[idx]);
+                }
             }
 
             return Array.from(mustInclude).sort((a, b) => a - b);
