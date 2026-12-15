@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0f172a">
+<title>A-King Chess Academy · Primary Schools</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+<style>
+:root{--bg:#0b1220;--gold:#fbbf24;--emerald:#34d399;--blue:#3b82f6}
+*{box-sizing:border-box}
+body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:#e2e8f0;margin:0;min-height:100vh}
+.panel{background:linear-gradient(165deg,#151c2c,#0c1018);border:1px solid rgba(251,191,36,.18);border-radius:1.1rem}
+.btn-gold{background:linear-gradient(135deg,#fbbf24,#eab308);color:#000;font-weight:900;border-radius:12px;padding:12px 16px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;border:0;cursor:pointer}
+.btn-gold:disabled{opacity:.45;cursor:not-allowed}
+.btn-soft{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e2e8f0;font-weight:800;border-radius:12px;padding:11px 14px;font-size:12px;text-transform:uppercase;cursor:pointer}
+.btn-emerald{background:linear-gradient(135deg,#059669,#10b981);color:#fff;font-weight:900;border-radius:12px;padding:12px 16px;font-size:13px;border:0;cursor:pointer}
+.btn-danger{background:rgba(244,63,94,.2);border:1px solid rgba(244,63,94,.45);color:#fda4af;font-weight:800;border-radius:12px;padding:11px 14px;font-size:12px;cursor:pointer}
+.hidden{display:none!important}
+input,select,textarea{background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.12);border-radius:10px;color:#fff;padding:11px 13px;width:100%;outline:none}
+.card{background:linear-gradient(165deg,rgba(18,28,40,.95),rgba(10,16,26,.98));border-radius:14px;padding:14px 16px;border:1px solid rgba(255,255,255,.08)}
+.grade-pill{display:inline-flex;align-items:center;gap:6px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.35);color:#6ee7b7;border-radius:999px;font-size:11px;font-weight:900;padding:5px 12px;letter-spacing:.06em}
+.week-card{transition:border-color .2s,transform .15s}
+.week-card:hover{border-color:rgba(251,191,36,.4);transform:translateY(-1px)}
+.week-card.locked{opacity:.45;pointer-events:none}
+.week-card.done{border-color:rgba(52,211,153,.45)}
+#board{width:100%;max-width:420px;margin:0 auto;border-radius:10px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.45)}
+.board-b72b1 .white-1e1d7{background-color:#f0d9b5!important}
+.board-b72b1 .black-3c85d{background-color:#b58863!important}
+.highlight-select{box-shadow:inset 0 0 0 4px rgba(255,255,0,.9)!important}
+.highlight-legal{position:relative}
+.highlight-legal::after{content:'';position:absolute;left:50%;top:50%;width:18%;height:18%;min-width:8px;min-height:8px;transform:translate(-50%,-50%);border-radius:50%;background:rgba(0,0,0,.28);pointer-events:none}
+.highlight-last{box-shadow:inset 0 0 0 3px rgba(250,204,21,.65)!important}
+.clock{font-variant-numeric:tabular-nums;font-weight:900;font-size:1.3rem}
+.clock.active{color:#fbbf24}
+.clock.low{color:#f87171}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.96);border:1px solid rgba(251,191,36,.4);color:#fde68a;padding:10px 18px;border-radius:999px;font-size:12px;font-weight:800;z-index:500;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.show{opacity:1}
+.modal-bg{display:none;position:fixed;inset:0;z-index:400;align-items:center;justify-content:center;background:rgba(5,7,13,.9);backdrop-filter:blur(8px);padding:16px}
+.modal-bg.open{display:flex}
+.mcq-opt{display:block;width:100%;text-align:left;padding:12px 14px;border-radius:10px;border:2px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);margin-bottom:8px;cursor:pointer;font-weight:700;font-size:13px;color:#e2e8f0;transition:.15s}
+.mcq-opt:hover{border-color:rgba(251,191,36,.4)}
+.mcq-opt.selected{border-color:#fbbf24;background:rgba(251,191,36,.12)}
+.mcq-opt.correct{border-color:#34d399;background:rgba(52,211,153,.15)}
+.mcq-opt.wrong{border-color:#f87171;background:rgba(248,113,113,.12)}
+.progress-bar{height:8px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,#10b981,#34d399);border-radius:999px;transition:width .4s}
+.leader-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px}
+.leader-row:last-child{border-bottom:0}
+.voice-btn{position:fixed;bottom:18px;right:18px;z-index:350;width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#1e3a8a,#3b82f6);border:2px solid rgba(147,197,253,.4);color:#fff;font-size:20px;cursor:pointer;box-shadow:0 8px 24px rgba(59,130,246,.4);display:flex;align-items:center;justify-content:center}
+.voice-btn.speaking{animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+.nav-bottom{position:fixed;bottom:0;left:0;right:0;background:rgba(7,11,20,.96);backdrop-filter:blur(12px);border-top:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:200}
+.nav-item{flex:1;text-align:center;padding:6px 2px;font-size:10px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.04em;cursor:pointer}
+.nav-item.active{color:#fbbf24}
+.nav-item i{display:block;font-size:18px;margin-bottom:2px}
+.screen{min-height:100vh;padding-bottom:72px}
+.puzzle-board{max-width:320px;margin:0 auto}
+.badge{display:inline-block;font-size:10px;font-weight:900;padding:2px 8px;border-radius:999px;letter-spacing:.04em}
+.badge-green{background:rgba(52,211,153,.2);color:#6ee7b7}
+.badge-gold{background:rgba(251,191,36,.2);color:#fde68a}
+.badge-blue{background:rgba(59,130,246,.2);color:#93c5fd}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8;padding:7px 5px;border-bottom:1px solid rgba(255,255,255,.08)}
+td{padding:8px 5px;border-bottom:1px solid rgba(255,255,255,.05)}
+</style>
+</head>
+<body>
+<div id="toast" class="toast"></div>
+<button type="button" class="voice-btn" id="voice-btn" onclick="toggleVoice()" title="Mr Dotun speaks"><i class="fas fa-volume-up"></i></button>
+
+<!-- ===== WELCOME ===== -->
+<div id="screen-welcome" class="screen">
+  <div class="px-4 pt-8 pb-6 text-center" style="background:radial-gradient(ellipse 120% 70% at 50% -20%,#0f2a1f 0%,#0b1220 60%)">
+    <div class="inline-block mb-3 px-3 py-1 rounded-full text-[10px] font-black tracking-widest uppercase" style="background:rgba(52,211,153,.15);border:1px solid rgba(52,211,153,.35);color:#6ee7b7">A-King Chess Academy</div>
+    <h1 class="text-2xl font-black text-white leading-tight mb-1">Learn · Practice · Compete</h1>
+    <p class="text-sm text-slate-400 mb-5">Grades 1–5 · Offline lessons · Weekly AI games · Instant grading</p>
+    <div class="flex justify-center gap-3 mb-6">
+      <div class="card text-center px-4 py-3"><div class="text-xl font-black text-emerald-400">5</div><div class="text-[9px] font-bold uppercase text-slate-500">Grades</div></div>
+      <div class="card text-center px-4 py-3"><div class="text-xl font-black text-amber-400">150</div><div class="text-[9px] font-bold uppercase text-slate-500">Weeks</div></div>
+      <div class="card text-center px-4 py-3"><div class="text-xl font-black text-sky-400">AI</div><div class="text-[9px] font-bold uppercase text-slate-500">200–2000</div></div>
+    </div>
+    <button type="button" class="btn-emerald w-full max-w-xs mb-2" onclick="showStudentLogin()">I am a pupil</button>
+    <button type="button" class="btn-soft w-full max-w-xs mb-2" onclick="showTeacherLogin()">Teacher / Coach login</button>
+    <button type="button" class="btn-soft w-full max-w-xs" onclick="showSpectator()">Watch tournament boards</button>
+    <p class="text-[10px] text-slate-500 mt-5">Class Teacher: Mr Dotun · Password protected teacher tools</p>
+  </div>
+  <div class="px-4 pb-8 max-w-md mx-auto">
+    <div class="card mb-3">
+      <h3 class="text-xs font-black uppercase tracking-widest text-amber-400 mb-2">How it works</h3>
+      <ul class="text-sm text-slate-300 space-y-1.5 list-disc pl-4">
+        <li>Register with your name &amp; grade</li>
+        <li>Complete weekly lessons (works offline)</li>
+        <li>Solve 10 puzzles + 5 quiz questions</li>
+        <li>Play a 10-minute game vs AI (strength grows every week)</li>
+        <li>Scores save automatically for your teacher</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 class="text-xs font-black uppercase tracking-widest text-emerald-400 mb-2">Safety first</h3>
+      <p class="text-sm text-slate-400">Lessons and practice run offline on your device. No engines or outside help. Fair play only.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== STUDENT LOGIN / REGISTER ===== -->
+<div id="screen-student-login" class="screen hidden px-4 py-8">
+  <div class="max-w-md mx-auto">
+    <button type="button" class="btn-soft mb-4" onclick="showWelcome()"><i class="fas fa-arrow-left"></i> Back</button>
+    <h2 class="text-xl font-black text-white mb-1">Pupil login</h2>
+    <p class="text-sm text-slate-400 mb-5">Enter your name and select your grade. New pupils are registered automatically.</p>
+    <label class="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1 block">Full name</label>
+    <input id="stu-name" type="text" placeholder="e.g. Ada Okafor" class="mb-3" autocomplete="name">
+    <label class="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1 block">School (optional)</label>
+    <input id="stu-school" type="text" placeholder="Your school name" class="mb-3">
+    <label class="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1 block">Grade</label>
+    <select id="stu-grade" class="mb-4">
+      <option value="1">Grade 1</option>
+      <option value="2">Grade 2</option>
+      <option value="3">Grade 3</option>
+      <option value="4">Grade 4</option>
+      <option value="5">Grade 5</option>
+    </select>
+    <label class="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1 block">Class password (from teacher)</label>
+    <input id="stu-pass" type="password" placeholder="Ask Mr Dotun" class="mb-4" value="king123">
+    <button type="button" class="btn-gold w-full mb-2" onclick="doStudentLogin()">Enter Academy</button>
+    <p class="text-[11px] text-slate-500 text-center">Default class password: <strong>king123</strong></p>
+  </div>
+</div>
+
+<!-- ===== TEACHER LOGIN ===== -->
+<div id="screen-teacher-login" class="screen hidden px-4 py-8">
+  <div class="max-w-md mx-auto">
+    <button type="button" class="btn-soft mb-4" onclick="showWelcome()"><i class="fas fa-arrow-left"></i> Back</button>
+    <h2 class="text-xl font-black text-white mb-1">Teacher login</h2>
+    <p class="text-sm text-slate-400 mb-5">Mr Dotun · Tournament creator · View all scores</p>
+    <label class="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1 block">Password</label>
+    <input id="teacher-pass" type="password" placeholder="Teacher password" class="mb-4" autocomplete="off">
+    <button type="button" class="btn-gold w-full" onclick="doTeacherLogin()">Sign in as Teacher</button>
+  </div>
+</div>
+
+<!-- ===== STUDENT HOME ===== -->
+<div id="screen-home" class="screen hidden">
+  <div class="px-4 pt-5 pb-3 sticky top-0 z-30" style="background:rgba(11,18,32,.95);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.06)">
+    <div class="flex items-center justify-between gap-2">
+      <div>
+        <div class="text-[10px] font-black uppercase tracking-widest text-amber-400" id="home-grade-label">Grade 1</div>
+        <div class="font-black text-white text-lg leading-tight" id="home-name">—</div>
+      </div>
+      <div class="text-right">
+        <div class="text-[10px] text-slate-500 font-bold">Total XP</div>
+        <div class="text-amber-300 font-black text-lg" id="home-xp">0</div>
+      </div>
+    </div>
+    <div class="progress-bar mt-3"><div class="progress-fill" id="home-progress" style="width:0%"></div></div>
+    <div class="text-[10px] text-slate-500 mt-1" id="home-progress-label">0 / 30 weeks completed</div>
+  </div>
+  <div class="px-4 py-4 max-w-lg mx-auto">
+    <div class="flex gap-2 mb-4 overflow-x-auto pb-1">
+      <button type="button" class="btn-soft text-[11px] whitespace-nowrap term-btn active" data-term="1" onclick="selectTerm(1)">1st Term</button>
+      <button type="button" class="btn-soft text-[11px] whitespace-nowrap term-btn" data-term="2" onclick="selectTerm(2)">2nd Term</button>
+      <button type="button" class="btn-soft text-[11px] whitespace-nowrap term-btn" data-term="3" onclick="selectTerm(3)">3rd Term</button>
+    </div>
+    <div id="week-list" class="space-y-2"></div>
+  </div>
+</div>
+
+<!-- ===== WEEK MODULE ===== -->
+<div id="screen-week" class="screen hidden">
+  <div class="px-4 pt-4 pb-2 sticky top-0 z-30" style="background:rgba(11,18,32,.96);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.06)">
+    <button type="button" class="btn-soft text-[11px] mb-2" onclick="backToHome()"><i class="fas fa-arrow-left"></i> Home</button>
+    <div class="font-black text-white text-lg" id="week-title">Week 1</div>
+    <div class="text-sm text-slate-400" id="week-topic">—</div>
+  </div>
+  <div class="px-4 py-4 max-w-lg mx-auto space-y-3">
+    <div class="card">
+      <h3 class="text-xs font-black uppercase tracking-widest text-amber-400 mb-2"><i class="fas fa-book-open mr-1"></i> Lesson</h3>
+      <div class="text-sm text-slate-300 leading-relaxed" id="week-lesson"></div>
+      <button type="button" class="btn-soft mt-3 text-[11px]" onclick="speakLesson()"><i class="fas fa-volume-up mr-1"></i> Hear Mr Dotun explain</button>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <button type="button" class="card text-left week-card" onclick="startMCQ()">
+        <div class="text-2xl mb-1">📝</div>
+        <div class="font-black text-white text-sm">Quiz (5 Qs)</div>
+        <div class="text-[11px] text-slate-400" id="mcq-status">Not started</div>
+      </button>
+      <button type="button" class="card text-left week-card" onclick="startPuzzles()">
+        <div class="text-2xl mb-1">🧩</div>
+        <div class="font-black text-white text-sm">Puzzles (10)</div>
+        <div class="text-[11px] text-slate-400" id="puzzle-status">Not started</div>
+      </button>
+    </div>
+    <button type="button" class="card text-left week-card w-full" onclick="startAIGame()">
+      <div class="flex items-center gap-3">
+        <div class="text-3xl">🤖</div>
+        <div>
+          <div class="font-black text-white">Play vs AI · 10 min</div>
+          <div class="text-[11px] text-slate-400" id="ai-status">Elo <span id="ai-elo">400</span> · Spot mistakes after</div>
+        </div>
+      </div>
+    </button>
+    <div class="card" id="week-score-card" style="display:none">
+      <h3 class="text-xs font-black uppercase tracking-widest text-emerald-400 mb-2">This week’s score</h3>
+      <div id="week-score-body" class="text-sm"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MCQ SCREEN ===== -->
+<div id="screen-mcq" class="screen hidden px-4 py-6">
+  <div class="max-w-md mx-auto">
+    <button type="button" class="btn-soft mb-4 text-[11px]" onclick="backToWeek()"><i class="fas fa-arrow-left"></i> Week</button>
+    <div class="text-[10px] font-black uppercase tracking-widest text-amber-400 mb-1" id="mcq-progress">Question 1 / 5</div>
+    <h2 class="text-lg font-black text-white mb-4" id="mcq-question">—</h2>
+    <div id="mcq-options"></div>
+    <button type="button" class="btn-gold w-full mt-4 hidden" id="mcq-next" onclick="nextMCQ()">Next</button>
+    <button type="button" class="btn-emerald w-full mt-4 hidden" id="mcq-finish" onclick="finishMCQ()">See results</button>
+  </div>
+</div>
+
+<!-- ===== PUZZLES SCREEN ===== -->
+<div id="screen-puzzles" class="screen hidden px-4 py-4">
+  <div class="max-w-md mx-auto">
+    <button type="button" class="btn-soft mb-3 text-[11px]" onclick="backToWeek()"><i class="fas fa-arrow-left"></i> Week</button>
+    <div class="flex justify-between items-center mb-2">
+      <div class="text-[10px] font-black uppercase tracking-widest text-amber-400" id="puz-progress">Puzzle 1 / 10</div>
+      <div class="text-sm font-bold text-emerald-400" id="puz-score">0 correct</div>
+    </div>
+    <div class="text-sm text-slate-300 mb-3" id="puz-prompt">Find the best move</div>
+    <div id="puz-board" class="puzzle-board mb-3"></div>
+    <div class="text-center text-amber-300 font-bold text-sm mb-3" id="puz-status">Your turn</div>
+    <div class="flex gap-2">
+      <button type="button" class="btn-soft flex-1" onclick="puzHint()">Hint</button>
+      <button type="button" class="btn-soft flex-1" onclick="puzSkip()">Skip</button>
+    </div>
+    <button type="button" class="btn-emerald w-full mt-3 hidden" id="puz-next" onclick="nextPuzzle()">Next puzzle</button>
+    <button type="button" class="btn-gold w-full mt-3 hidden" id="puz-finish" onclick="finishPuzzles()">Finish · see score</button>
+  </div>
+</div>
+
+<!-- ===== AI GAME SCREEN ===== -->
+<div id="screen-play" class="screen hidden">
+  <nav class="sticky top-0 z-40 border-b border-white/5 bg-[#070b14]/95 backdrop-blur px-3 py-2.5 flex items-center justify-between gap-2">
+    <div class="text-[10px] font-black uppercase tracking-widest text-amber-400" id="play-round">vs AI · 10+0</div>
+    <div class="text-[11px] font-bold text-slate-400" id="play-elo">Elo 400</div>
+    <button type="button" class="btn-soft text-[10px]" onclick="abortAIGame()">Exit</button>
+  </nav>
+  <div class="max-w-md mx-auto px-3 py-2">
+    <div class="flex items-center justify-between gap-3 mb-2 panel px-3 py-2" style="border-left:4px solid #f87171">
+      <div class="min-w-0 text-left">
+        <div class="text-[10px] font-black uppercase text-slate-500">AI Opponent</div>
+        <div class="font-black text-white text-sm" id="opp-name">A-King Bot</div>
+      </div>
+      <div class="clock" id="clock-opp">10:00</div>
+    </div>
+    <div class="panel p-1.5 mb-2"><div id="board"></div></div>
+    <div class="flex items-center justify-between gap-3 mb-2 panel px-3 py-2" style="border-left:4px solid #34d399">
+      <div class="min-w-0 text-left">
+        <div class="text-[10px] font-black uppercase text-slate-500" id="me-side-label">You</div>
+        <div class="font-black text-white text-sm" id="me-name">—</div>
+      </div>
+      <div class="clock" id="clock-me">10:00</div>
+    </div>
+    <div class="text-center text-amber-300 font-bold text-sm mb-2" id="status">Your turn</div>
+    <div class="flex gap-2">
+      <button type="button" class="btn-danger flex-1" onclick="resignAI()">Resign</button>
+      <button type="button" class="btn-soft flex-1" onclick="offerDrawAI()">Offer draw</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== RESULT / ANALYSIS ===== -->
+<div id="screen-result" class="screen hidden px-4 py-8">
+  <div class="max-w-md mx-auto text-center">
+    <div class="text-5xl mb-3" id="result-emoji">🏆</div>
+    <h2 class="text-2xl font-black text-white mb-1" id="result-title">You won!</h2>
+    <p class="text-slate-400 text-sm mb-4" id="result-sub">Great game</p>
+    <div class="card text-left mb-4" id="result-analysis">
+      <h3 class="text-xs font-black uppercase tracking-widest text-amber-400 mb-2">Mr Dotun’s notes</h3>
+      <div id="result-notes" class="text-sm text-slate-300 space-y-2"></div>
+    </div>
+    <button type="button" class="btn-gold w-full mb-2" onclick="backToWeek()">Back to week</button>
+    <button type="button" class="btn-soft w-full" onclick="startAIGame()">Play again</button>
+  </div>
+</div>
+
+<!-- ===== LEADERBOARD ===== -->
+<div id="screen-leader" class="screen hidden px-4 py-6">
+  <div class="max-w-md mx-auto">
+    <h2 class="text-lg font-black text-white mb-1">Class leaderboard</h2>
+    <p class="text-sm text-slate-400 mb-4">All registered pupils · live from database</p>
+    <div class="card mb-4">
+      <div id="leader-body"><div class="text-slate-500 text-sm text-center py-4">Loading…</div></div>
+    </div>
+    <button type="button" class="btn-soft w-full" onclick="refreshLeaderboard()">Refresh</button>
+  </div>
+</div>
+
+<!-- ===== TEACHER DASHBOARD ===== -->
+<div id="screen-teacher" class="screen hidden px-4 py-6">
+  <div class="max-w-lg mx-auto">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-black text-white">Teacher desk · Mr Dotun</h2>
+      <button type="button" class="btn-soft text-[11px]" onclick="teacherLogout()">Logout</button>
+    </div>
+    <div class="grid grid-cols-2 gap-2 mb-4">
+      <button type="button" class="card text-center" onclick="showTeacherScores()">
+        <div class="text-2xl mb-1">📊</div>
+        <div class="font-black text-sm">All scores</div>
+      </button>
+      <button type="button" class="card text-center" onclick="showCreateTournament()">
+        <div class="text-2xl mb-1">🏆</div>
+        <div class="font-black text-sm">Create tournament</div>
+      </button>
+    </div>
+    <div id="teacher-content"></div>
+  </div>
+</div>
+
+<!-- ===== TOURNAMENT JOIN / PLAY (simplified) ===== -->
+<div id="screen-tour" class="screen hidden px-4 py-6">
+  <div class="max-w-md mx-auto">
+    <button type="button" class="btn-soft mb-4 text-[11px]" onclick="showWelcome()"><i class="fas fa-arrow-left"></i> Home</button>
+    <h2 class="text-lg font-black text-white mb-1">Live tournaments</h2>
+    <p class="text-sm text-slate-400 mb-4">Join with your name · like Lichess arena</p>
+    <div id="tour-list" class="space-y-2 mb-4"></div>
+    <div class="card">
+      <h3 class="text-xs font-black uppercase tracking-widest text-amber-400 mb-2">Join by code</h3>
+      <input id="tour-code" type="text" placeholder="Tournament code" class="mb-2">
+      <input id="tour-player-name" type="text" placeholder="Your name" class="mb-2">
+      <button type="button" class="btn-gold w-full" onclick="joinTournament()">Join</button>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM NAV (student) -->
+<div id="nav-student" class="nav-bottom hidden">
+  <div class="nav-item active" data-screen="home" onclick="navTo('home')"><i class="fas fa-home"></i>Home</div>
+  <div class="nav-item" data-screen="leader" onclick="navTo('leader')"><i class="fas fa-trophy"></i>Rank</div>
+  <div class="nav-item" data-screen="tour" onclick="navTo('tour')"><i class="fas fa-chess"></i>Tourneys</div>
+  <div class="nav-item" data-screen="profile" onclick="navTo('profile')"><i class="fas fa-user"></i>Me</div>
+</div>
+
+<script>
+/* ============ FIREBASE ============ */
+const firebaseConfig = {
+  apiKey: "AIzaSyCcSVTifrJhzXvhQ4m1UyObtCKd8",
+  authDomain: "assignments-de95a.firebaseapp.com",
+  projectId: "assignments-de95a",
+  storageBucket: "assignments-de95a.firebasestorage.app",
+  messagingSenderId: "1088073398299",
+  appId: "1:1088073398299:web:dab1f57ac1d63b10dba0be"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+/* ============ CONSTANTS ============ */
+const TEACHER_PASS = "dotun1234";
+const CLASS_PASS = "king123";
+const TOTAL_WEEKS_PER_GRADE = 30; // 3 terms × 10
+const BASE_TIME = 600; // 10 minutes
+const pieceTheme = "https://lichess1.org/assets/piece/cburnett/{piece}.svg";
+
+/* Elo progression: Grade 1 Week 1 ≈ 200 → Grade 5 Week 10 ≈ 2000 */
+function eloFor(grade, term, week) {
+  const totalWeeks = (grade - 1) * 30 + (term - 1) * 10 + week;
+  return Math.round(200 + (totalWeeks - 1) * (1800 / 149));
+}
+function depthForElo(elo) {
+  if (elo < 400) return 1;
+  if (elo < 700) return 2;
+  if (elo < 1000) return 2;
+  if (elo < 1300) return 3;
+  if (elo < 1600) return 3;
+  if (elo < 1800) return 4;
+  return 4;
+}
+
+/* ============ CURRICULUM (condensed from A-King syllabus) ============ */
+const CURRICULUM = {
+  1: {
+    1: [ // First Term
+      {w:1, topic:"The Chessboard & Lines", lesson:"A chessboard has 64 squares. Vertical lines are called Files (a–h). Horizontal lines are called Ranks (1–8). Diagonal lines are slanting paths of the same colour. Learn to see files, ranks and diagonals clearly.", objectives:["Name files and ranks","Identify diagonals"]},
+      {w:2, topic:"Pawn Movement", lesson:"Pawns move one square forward (two on their first move). They capture one square diagonally forward. Pawns never move backwards. Remember: the pawn is the only piece that captures differently from how it moves.", objectives:["Move pawns correctly","Capture with pawns"]},
+      {w:3, topic:"Pawn Wars Drill", lesson:"Practice only with pawns. Try to march a pawn to the other side while capturing opposing pawns. This builds board vision and safe advancing.", objectives:["Advance pawns safely","Capture correctly"]},
+      {w:4, topic:"Rook Movement", lesson:"Rooks move any number of squares vertically or horizontally (+ shape). They cannot jump over pieces. Rooks love open files and ranks.", objectives:["Move rooks on open lines","Capture with rooks"]},
+      {w:5, topic:"Bishop Movement", lesson:"Bishops move any number of squares diagonally (x shape). Each bishop stays on the same colour forever. Bishops need open diagonals.", objectives:["Move bishops on diagonals","Know light and dark bishops"]},
+      {w:6, topic:"Knight Movement", lesson:"Knights move in an L-shape: two steps in one direction then one step sideways. Knights are the only pieces that can jump over others!", objectives:["Make L-moves","Jump over pieces"]},
+      {w:7, topic:"Queen Movement", lesson:"The Queen combines Rook and Bishop power. She moves any number of squares vertically, horizontally or diagonally. She is the most powerful piece.", objectives:["Move the queen freely","Respect her power"]},
+      {w:8, topic:"Full Piece Movement Revision", lesson:"Play guided games using all the pieces you have learned. Watch for illegal moves and correct them together.", objectives:["Combine all movements","Play legal moves only"]},
+      {w:9, topic:"Naming Squares", lesson:"Every square has a name made of a file letter and a rank number (e.g. e4, d5, h8). Practice pointing and naming quickly.", objectives:["Name any square","Use algebraic coordinates"]},
+      {w:10, topic:"First Term Practical Revision", lesson:"Coordinate races, board setup challenges and revision games. Show what you know from Term 1.", objectives:["Review everything","Demonstrate skills"]}
+    ],
+    2: [
+      {w:1, topic:"Revision of 1st Term", lesson:"Refresh piece movements, square names and the three types of lines (files, ranks, diagonals).", objectives:["Recall movements","Name squares quickly"]},
+      {w:2, topic:"Piece Values", lesson:"Pawn=1, Knight=3, Bishop=3, Rook=5, Queen=9. The King is priceless. Use these numbers to decide good and bad trades.", objectives:["Know all values","Compare pieces"]},
+      {w:3, topic:"Making Captures Safely", lesson:"Capture by landing on the opponent’s square and removing their piece. Always check if the piece is protected before capturing.", objectives:["Capture correctly","Avoid hanging pieces"]},
+      {w:4, topic:"Trades — Good vs Bad", lesson:"Equal trades (Bishop for Knight) are fine. Losing a Queen for a Pawn is a very bad trade. Count the points!", objectives:["Evaluate trades","Avoid bad exchanges"]},
+      {w:5, topic:"Board Patterns", lesson:"Deepen understanding of files, ranks and diagonals as pathways for your pieces.", objectives:["See open lines","Plan piece routes"]},
+      {w:6, topic:"Open, Closed & Semi-Open Files", lesson:"Open file = no pawns. Closed = opposing pawns locked. Semi-open = only one side has a pawn. Rooks love open files!", objectives:["Identify file types","Place rooks well"]},
+      {w:7, topic:"Occupying Lines", lesson:"Put Rooks and Queens on open files/ranks. Put Bishops and Queens on open diagonals. Active pieces control more squares.", objectives:["Place pieces actively","Control open lines"]},
+      {w:8, topic:"Introduction to Check", lesson:"Check means the King is under direct attack. You must get out of check immediately — you cannot ignore it.", objectives:["Recognise check","React to check"]},
+      {w:9, topic:"Term 2 Revision", lesson:"File types, point values, safe captures and check recognition drills.", objectives:["Consolidate knowledge","Play accurately"]},
+      {w:10, topic:"Second Term Assessment", lesson:"Mini-tournament and practical test covering everything from Term 2.", objectives:["Show understanding","Play fair games"]}
+    ],
+    3: [
+      {w:1, topic:"Term 2 Revision", lesson:"Review values, safe captures and open/closed/semi-open files.", objectives:["Refresh key ideas"]},
+      {w:2, topic:"Checks", lesson:"A check is a direct attack on the King. The King is in danger and must be saved at once.", objectives:["Spot checks","Protect the King"]},
+      {w:3, topic:"Stopping Checks — MIC Rule", lesson:"Three ways only: M = Move the King, I = Interpose (block), C = Capture the attacker. Remember MIC!", objectives:["Use MIC correctly","Escape check"]},
+      {w:4, topic:"Practising MIC", lesson:"More positions. Find the best way to stop each check using Move, Interpose or Capture.", objectives:["Choose the right defence","React quickly"]},
+      {w:5, topic:"Checkmate", lesson:"Checkmate is when the King is in check and cannot be saved by any MIC method. The game ends!", objectives:["Understand checkmate","Know when the game is over"]},
+      {w:6, topic:"Check vs Checkmate", lesson:"Practise distinguishing positions where the King can still escape (check) from positions where it is trapped (checkmate).", objectives:["Distinguish check and mate"]},
+      {w:7, topic:"More Checkmate Practice", lesson:"Board puzzles. Shout ‘Check!’ or ‘Checkmate!’ correctly.", objectives:["Improve recognition"]},
+      {w:8, topic:"Full Games with Checks", lesson:"Play full games focusing on giving and stopping checks.", objectives:["Apply rules in real games"]},
+      {w:9, topic:"End of Year Revision", lesson:"Movement, capturing, checking and basic mates.", objectives:["Consolidate year"]},
+      {w:10, topic:"Grade 1 Finale", lesson:"Exhibition games and certificates of progress.", objectives:["Celebrate learning"]}
+    ]
+  },
+  2: {
+    1: [
+      {w:1, topic:"Grade 1 Revision", lesson:"Quick refresh of piece moves, values, files/ranks and check/checkmate.", objectives:["Recall foundations"]},
+      {w:2, topic:"Chess Etiquette & Arbiter", lesson:"Shake hands before and after. Stay silent. Say ‘J’adoube’ before adjusting a piece. Raise your hand for the Arbiter (referee).", objectives:["Behave like a tournament player"]},
+      {w:3, topic:"Ladder Mate", lesson:"Two Rooks work together like climbing a ladder, pushing the enemy King to the edge and delivering mate.", objectives:["Execute ladder mate"]},
+      {w:4, topic:"Long-Ranged Pieces", lesson:"Rooks, Bishops and Queens attack from far away. Knights and Pawns are short-ranged.", objectives:["Use long range power"]},
+      {w:5, topic:"Good and Bad Pieces", lesson:"A good piece has open lines and controls many squares. A bad piece is blocked or passive.", objectives:["Improve piece activity"]},
+      {w:6, topic:"Good vs Bad Pieces continued", lesson:"Compare a good bishop on open diagonals with a bad bishop staring at its own pawns.", objectives:["Spot active pieces"]},
+      {w:7, topic:"Practice Games + Etiquette", lesson:"Supervised games graded on sportsmanship and correct play.", objectives:["Apply etiquette"]},
+      {w:8, topic:"More Practice Games", lesson:"Continue building good habits.", objectives:["Play cleanly"]},
+      {w:9, topic:"Term 1 Revision", lesson:"Ladder mate, long-range pieces and etiquette.", objectives:["Review"]},
+      {w:10, topic:"Term 1 Assessment", lesson:"Class tournament with etiquette focus.", objectives:["Compete fairly"]}
+    ],
+    2: [
+      {w:1, topic:"Revision", lesson:"Refresh basic mates, long-range pieces and good/bad pieces.", objectives:["Recall"]},
+      {w:2, topic:"Castling Introduction", lesson:"Castling moves King and Rook together. 0-0 (kingside) or 0-0-0 (queenside). Protects the King and activates the Rook.", objectives:["Understand castling"]},
+      {w:3, topic:"Rules of Castling (1)", lesson:"No pieces between King and Rook. Neither has moved before. King not in check.", objectives:["Know the conditions"]},
+      {w:4, topic:"Rules of Castling (2)", lesson:"King may not pass through or land on an attacked square.", objectives:["Avoid illegal castling"]},
+      {w:5, topic:"More Castling Practice", lesson:"Identify legal and illegal castling positions.", objectives:["Spot rule breaks"]},
+      {w:6, topic:"Final Castling Rules", lesson:"Consolidate all four rules.", objectives:["Castle correctly every time"]},
+      {w:7, topic:"Types of Castling", lesson:"Short (0-0), Long (0-0-0) and Artificial castling (manual safety).", objectives:["Name the types"]},
+      {w:8, topic:"Algebraic Notation 2", lesson:"Piece symbols: K, Q, R, B, N. Castling 0-0 / 0-0-0. Captures use ‘x’.", objectives:["Write moves correctly"]},
+      {w:9, topic:"Revision", lesson:"Castling and notation practice.", objectives:["Review"]},
+      {w:10, topic:"Term 2 Assessment", lesson:"Games focusing on legal castling and recording moves.", objectives:["Apply knowledge"]}
+    ],
+    3: [
+      {w:1, topic:"Castling & Notation Review", lesson:"Refresh rules and symbols.", objectives:["Solidify"]},
+      {w:2, topic:"Fool’s Mate", lesson:"The fastest checkmate in chess — only 2 moves. Watch the f and g pawns!", objectives:["Know Fool’s Mate"]},
+      {w:3, topic:"Scholar’s Mate (1)", lesson:"The 4-move mate targeting the weak f7 (or f2) square with Queen and Bishop.", objectives:["Understand Scholar’s Mate"]},
+      {w:4, topic:"Scholar’s Mate (2)", lesson:"Practise delivering and defending against Scholar’s Mate.", objectives:["Execute and stop it"]},
+      {w:5, topic:"Opening Principles I", lesson:"1) Move a centre pawn 2) Support the centre 3) Develop King’s Knight 4) Develop King’s Bishop 5) Castle.", objectives:["Follow the 5 principles"]},
+      {w:6, topic:"Opening Principles continued", lesson:"More practice starting games the right way.", objectives:["Build good openings"]},
+      {w:7, topic:"Practice & Recording", lesson:"Play while following principles and writing moves on a scoresheet.", objectives:["Record games"]},
+      {w:8, topic:"More Practice", lesson:"Continue applying principles.", objectives:["Improve consistency"]},
+      {w:9, topic:"Revision", lesson:"Fool’s Mate, Scholar’s Mate and opening principles.", objectives:["Review"]},
+      {w:10, topic:"Term 3 Finale", lesson:"Quizzes and active play.", objectives:["Show mastery"]}
+    ]
+  },
+  3: {
+    1: [
+      {w:1, topic:"Grade 2 Review", lesson:"Opening principles and basic mates.", objectives:["Refresh"]},
+      {w:2, topic:"Connecting the Rooks", lesson:"After castling, clear the back rank so the Rooks can see each other. Opening is complete when Rooks are connected.", objectives:["Connect rooks"]},
+      {w:3, topic:"Move Symbols & Results", lesson:"+, #, x, 1-0, 0-1, 1/2-1/2 and evaluation symbols.", objectives:["Use correct symbols"]},
+      {w:4, topic:"Recording a Full Game", lesson:"Write every move accurately including captures and checks.", objectives:["Keep clean scoresheets"]},
+      {w:5, topic:"The Pin", lesson:"A pin freezes a piece because moving it would expose a more valuable piece behind it.", objectives:["Recognise pins"]},
+      {w:6, topic:"Pins Practice", lesson:"More pin positions on the board.", objectives:["Exploit and break pins"]},
+      {w:7, topic:"Queen & King Mate (Kiss of Death)", lesson:"Force the enemy King to the edge, bring your King close, then place the Queen in front of the King (protected).", objectives:["Mate with K+Q"]},
+      {w:8, topic:"Revision", lesson:"Openings, pins, notation and K+Q mate.", objectives:["Consolidate"]},
+      {w:9, topic:"More Practice", lesson:"Supervised games evaluating all skills.", objectives:["Apply"]},
+      {w:10, topic:"Term 1 Assessment", lesson:"Full evaluation of Term 1 skills.", objectives:["Demonstrate"]}
+    ],
+    2: [
+      {w:1, topic:"Term 1 Revision", lesson:"Connecting Rooks, pins, notation, K+Q mate.", objectives:["Refresh"]},
+      {w:2, topic:"Pawn Promotion", lesson:"When a pawn reaches the last rank it must become a Queen, Rook, Bishop or Knight — never a King or stay a pawn.", objectives:["Promote correctly"]},
+      {w:3, topic:"The Fork", lesson:"One piece attacks two or more enemy pieces at the same time. Knights are especially good at forks.", objectives:["Deliver forks"]},
+      {w:4, topic:"Fork Practice", lesson:"Knight forks, pawn forks and finding the forking square.", objectives:["Spot fork opportunities"]},
+      {w:5, topic:"Discovered Checks", lesson:"Moving one piece reveals a check from a piece behind it. A powerful surprise attack.", objectives:["Create discovered checks"]},
+      {w:6, topic:"Discovered Attack Exercises", lesson:"Find the moving piece that reveals an attack.", objectives:["Solve discovery puzzles"]},
+      {w:7, topic:"Passed Pawns", lesson:"A passed pawn has no enemy pawns in front or on adjacent files. Very dangerous!", objectives:["Identify passers"]},
+      {w:8, topic:"Passed Pawns continued", lesson:"Support and stop passed pawns.", objectives:["Handle passers"]},
+      {w:9, topic:"Term 2 Revision", lesson:"Promotion, forks, discoveries, passed pawns.", objectives:["Review"]},
+      {w:10, topic:"Term 2 Assessment", lesson:"Mini-tournament testing these themes.", objectives:["Compete"]}
+    ],
+    3: [
+      {w:1, topic:"Term 2 Review", lesson:"Tactics, king safety, castling, basic mates.", objectives:["Refresh"]},
+      {w:2, topic:"Weak Pawn Structures", lesson:"Isolated, doubled and backward pawns are targets. Learn to spot and attack them.", objectives:["Identify weak pawns"]},
+      {w:3, topic:"Evaluation Symbols", lesson:"! good, !! brilliant, ? mistake, ?? blunder, !? interesting, ?! dubious.", objectives:["Annotate games"]},
+      {w:4, topic:"Play and Record", lesson:"Full games with complete scoresheets and clocks.", objectives:["Build discipline"]},
+      {w:5, topic:"Time Controls & Clocks", lesson:"Blitz (3–5 min), Rapid (10–15), Classical (30+). Press the clock with the same hand that moves.", objectives:["Use clocks correctly"]},
+      {w:6, topic:"Pawn Endgames & Passed Pawns", lesson:"Escort your passed pawn with the King. Stop the opponent’s passer.", objectives:["Promote in endgames"]},
+      {w:7, topic:"Active vs Passive Pieces", lesson:"Active pieces control important squares. Passive pieces are stuck defending.", objectives:["Activate your army"]},
+      {w:8, topic:"Mixed Puzzles", lesson:"Weak pawns, passers and tactics together.", objectives:["Solve mixed problems"]},
+      {w:9, topic:"Mini-Tournament", lesson:"Rapid games with scoresheets.", objectives:["Tournament readiness"]},
+      {w:10, topic:"End of Year Assessment", lesson:"Written and practical tests on the year’s themes.", objectives:["Show full progress"]}
+    ]
+  },
+  4: {
+    1: [
+      {w:1, topic:"Grade 3 Revision", lesson:"Pawn structures, pins, evaluation, time controls.", objectives:["Refresh"]},
+      {w:2, topic:"Material vs Positional Advantage", lesson:"Material = more points. Positional = better placement, activity, king safety, open files — even when points are equal.", objectives:["Evaluate both types"]},
+      {w:3, topic:"The Skewer", lesson:"Opposite of a pin. Attack a valuable piece; when it moves, a less valuable piece behind is captured.", objectives:["Deliver skewers"]},
+      {w:4, topic:"The Decoy", lesson:"Lure an enemy piece onto a bad square where it can be forked or captured.", objectives:["Set decoy traps"]},
+      {w:5, topic:"Deflection", lesson:"Force a defending piece to leave its important square so it can no longer protect its friends.", objectives:["Remove defenders"]},
+      {w:6, topic:"Overloading", lesson:"One piece is asked to defend too many things at once. Attack one target and the other falls.", objectives:["Exploit overloaded pieces"]},
+      {w:7, topic:"Practical Application", lesson:"Play serious games looking for these tactics.", objectives:["Find tactics in games"]},
+      {w:8, topic:"More Practical Games", lesson:"Continue tournament-style practice with full recording.", objectives:["Improve calculation"]},
+      {w:9, topic:"Gambits", lesson:"Offer a pawn early for faster development or attack. King’s Gambit and Queen’s Gambit examples.", objectives:["Understand gambits"]},
+      {w:10, topic:"Term 1 Assessment", lesson:"Tactics test and scoresheet review.", objectives:["Demonstrate tactics"]}
+    ],
+    2: [
+      {w:1, topic:"Term 1 Revision", lesson:"Skewers, decoys, deflections, overloading, gambits.", objectives:["Refresh"]},
+      {w:2, topic:"Ways to Draw", lesson:"Agreement, threefold repetition, perpetual check, insufficient material, stalemate. Score ½–½.", objectives:["Know all draw types"]},
+      {w:3, topic:"Stalemate", lesson:"King is not in check, it is your turn, and you have no legal moves. The game is a draw!", objectives:["Avoid accidental stalemate","Use it to save games"]},
+      {w:4, topic:"Zugzwang", lesson:"You must move, but every move makes your position worse. Common in endgames.", objectives:["Recognise zugzwang"]},
+      {w:5, topic:"Rook & King Mate (Box Method)", lesson:"Cut the board into a box with the Rook, shrink the box, bring your King, deliver mate on the edge.", objectives:["Mate with K+R"]},
+      {w:6, topic:"Endgame Practice", lesson:"Convert big advantages without stalemating.", objectives:["Finish games cleanly"]},
+      {w:7, topic:"Danger of Uncastled King", lesson:"A King stuck in the centre can be attacked from all sides. Castle early!", objectives:["Prioritise king safety"]},
+      {w:8, topic:"Classical Games", lesson:"Full games with the rule: castle by move 15 or receive a warning.", objectives:["Castle on time"]},
+      {w:9, topic:"Intro to Blitz", lesson:"5-minute games. Fast decisions, still watch king safety.", objectives:["Play blitz responsibly"]},
+      {w:10, topic:"Term 2 Assessment", lesson:"Mixed quiz: stalemate, zugzwang, K+R mate, draws.", objectives:["Show understanding"]}
+    ],
+    3: [
+      {w:1, topic:"Term 2 Revision", lesson:"Draws, stalemate, zugzwang, K+R mate, king safety.", objectives:["Refresh"]},
+      {w:2, topic:"Openings vs Defences", lesson:"White plays openings (sets the tempo). Black plays defences (counters). Open, Semi-Open and Closed games.", objectives:["Classify openings"]},
+      {w:3, topic:"Play and Record", lesson:"Practice e4 or d4 systems with full notation.", objectives:["Build opening habits"]},
+      {w:4, topic:"Opening Traps", lesson:"Legal’s Mate and Blackburne Shilling Trap. Don’t be greedy!", objectives:["Avoid and set traps"]},
+      {w:5, topic:"Endgame Techniques", lesson:"King activity, Rule of the Square, Opposition.", objectives:["Master basic endgame tools"]},
+      {w:6, topic:"Tempo and Opposition", lesson:"A tempo is one move. Direct opposition: kings face each other with one square between. The side that does not have to move holds the opposition.", objectives:["Use opposition"]},
+      {w:7, topic:"Space Advantage", lesson:"Control more territory with advanced pawns. The Advance French is a clear example.", objectives:["Gain and use space"]},
+      {w:8, topic:"Tournament Play", lesson:"Timed matches focusing on castling, space, traps and opposition.", objectives:["Apply all themes"]},
+      {w:9, topic:"Puzzle Stations", lesson:"Opening traps, opposition, rule of the square, skewers/forks.", objectives:["Sharpen calculation"]},
+      {w:10, topic:"End of Year Assessment", lesson:"Mini-tournament + review of key concepts.", objectives:["Complete Grade 4"]}
+    ]
+  },
+  5: {
+    1: [
+      {w:1, topic:"Grade 4 Revision", lesson:"Openings, opposition, space, traps.", objectives:["Refresh"]},
+      {w:2, topic:"The Centre — Primary Squares", lesson:"Primary centre: e4, e5, d4, d5. Secondary: the 12 squares around them. Count central pawn points.", objectives:["Value the centre"]},
+      {w:3, topic:"Central Control Practice", lesson:"Calculate centre points in different structures.", objectives:["Measure central advantage"]},
+      {w:4, topic:"Centre in Real Play", lesson:"Games focused on occupying e4/d4 or e5/d5.", objectives:["Fight for the centre"]},
+      {w:5, topic:"Essential Openings & Defences (1)", lesson:"French, Sicilian, Caro-Kann, Scandinavian, Alekhine.", objectives:["Know main replies to 1.e4"]},
+      {w:6, topic:"Essential Openings & Defences (2)", lesson:"Ruy Lopez, Italian, Scotch, Queen’s Gambit, King’s Indian.", objectives:["Know main 1.e4 and 1.d4 systems"]},
+      {w:7, topic:"FIDE Titles", lesson:"CM 2200, FM 2300, IM 2400, GM 2500 + norms. World Champion is the highest.", objectives:["Know the title ladder"]},
+      {w:8, topic:"Opening Practice", lesson:"Choose one opening and play a timed game recording moves.", objectives:["Apply openings"]},
+      {w:9, topic:"World Champions History", lesson:"From Steinitz to Ding Liren. Learn the lineage of Classical Champions.", objectives:["Know chess history"]},
+      {w:10, topic:"Term 1 Assessment", lesson:"Centre points, openings, titles, champions quiz.", objectives:["Demonstrate knowledge"]}
+    ],
+    2: [
+      {w:1, topic:"Term 1 Revision", lesson:"Centre, openings, titles, champions.", objectives:["Refresh"]},
+      {w:2, topic:"King & Pawn Endgames (1)", lesson:"Direct and distant opposition. Critical squares. Forcing promotion.", objectives:["Master opposition"]},
+      {w:3, topic:"King & Pawn Endgames (2)", lesson:"Critical squares rule and converting advantages.", objectives:["Promote safely"]},
+      {w:4, topic:"King & Pawn Practice", lesson:"More endgame drills.", objectives:["Improve technique"]},
+      {w:5, topic:"Guided Endgame Play", lesson:"King + pawn vs King — promote and mate within 50 moves.", objectives:["Convert endgames"]},
+      {w:6, topic:"Mate in 2 & Combinations", lesson:"Calculate two moves ahead. Use sacrifices to set up tactics.", objectives:["Calculate combinations"]},
+      {w:7, topic:"En Passant", lesson:"The special pawn capture. Conditions: your pawn on 5th rank, enemy pawn jumps two squares beside it, capture must be immediate.", objectives:["Execute en passant legally"]},
+      {w:8, topic:"Tournament Practice (1)", lesson:"Mock tournament conditions with clocks and scoresheets.", objectives:["Build tournament habits"]},
+      {w:9, topic:"Tournament Practice (2)", lesson:"Continue classical/rapid practice.", objectives:["Maintain focus"]},
+      {w:10, topic:"Term 2 Assessment", lesson:"En passant, Mate in 2, opposition demonstration.", objectives:["Show skills"]}
+    ],
+    3: [
+      {w:1, topic:"Term 2 Review", lesson:"En passant, Mate in 2, opposition and critical squares.", objectives:["Refresh"]},
+      {w:2, topic:"Game Analysis", lesson:"Post-mortem. Use simple evaluations (+1.5, –3.0 etc.) to understand who is better.", objectives:["Analyse games"]},
+      {w:3, topic:"Common Weaknesses (1)", lesson:"Backward pawns, weak squares (holes), bad king safety.", objectives:["Spot long-term weaknesses"]},
+      {w:4, topic:"Common Weaknesses (2)", lesson:"Find the weakest square and plan a path for a Knight to occupy it.", objectives:["Exploit holes"]},
+      {w:5, topic:"Interference & Clearance", lesson:"Interference blocks a defensive line. Clearance moves your own piece out of the way (often with tempo) to free a line.", objectives:["Use advanced tactics"]},
+      {w:6, topic:"Opening Repertoire Building", lesson:"Choose 1 opening as White, 1 defence vs 1.e4, 1 defence vs 1.d4. Start specialising.", objectives:["Build a personal repertoire"]},
+      {w:7, topic:"Repertoire Practice", lesson:"Play your chosen lines against classmates.", objectives:["Deepen familiarity"]},
+      {w:8, topic:"Grand Tournament (1)", lesson:"Full championship event under classical/rapid conditions.", objectives:["Compete at the highest level of the course"]},
+      {w:9, topic:"Grand Tournament (2)", lesson:"Continue the championship.", objectives:["Show all skills"]},
+      {w:10, topic:"Graduation", lesson:"Review, certificates, and readiness for advanced tournament play.", objectives:["Graduate from A-King Academy"]}
+    ]
+  }
+};
+
+/* Sample MCQs per topic type (generated thematically) */
+function generateMCQs(grade, term, week, topic) {
+  const bank = [
+    {q:"How many squares are on a chessboard?", opts:["64","32","100","16"], ans:0},
+    {q:"What is a vertical line of squares called?", opts:["Rank","File","Diagonal","Row"], ans:1},
+    {q:"How does a Rook move?", opts:["Diagonally only","Any number of squares vertically or horizontally","In an L-shape","One square any direction"], ans:1},
+    {q:"How does a Bishop move?", opts:["Vertically and horizontally","Diagonally any number of squares","One square forward","Jumps over pieces"], ans:1},
+    {q:"Which piece can jump over other pieces?", opts:["Queen","Rook","Knight","Bishop"], ans:2},
+    {q:"What is the value of a Queen?", opts:["5","3","9","1"], ans:2},
+    {q:"What is the value of a Rook?", opts:["5","3","9","1"], ans:0},
+    {q:"What does ‘check’ mean?", opts:["The King is safe","The King is under attack","The game is over","A draw"], ans:1},
+    {q:"How many ways are there to get out of check (MIC)?", opts:["1","2","3","4"], ans:2},
+    {q:"What is checkmate?", opts:["King is in check but can escape","King is in check and cannot be saved","A draw","King captures the Queen"], ans:1},
+    {q:"Castling is written as:", opts:["0-0 or 0-0-0","K to safety","Castle!","R+K"], ans:0},
+    {q:"A pin means:", opts:["A piece cannot move without exposing a more valuable piece","Capturing two pieces","Checking the King","Promoting a pawn"], ans:0},
+    {q:"A fork is when:", opts:["One piece attacks two or more enemy pieces at once","You castle","You promote","You resign"], ans:0},
+    {q:"A passed pawn is:", opts:["A pawn that has no enemy pawns blocking its path to promotion","A pawn on the a-file","A doubled pawn","A pawn that just moved two squares"], ans:0},
+    {q:"En passant can only be played:", opts:["Any time","Immediately after the opponent’s double-step pawn move","On the first move","After castling"], ans:1},
+    {q:"The primary centre squares are:", opts:["a1, h1, a8, h8","e4, e5, d4, d5","c3, f3, c6, f6","b2, g2, b7, g7"], ans:1},
+    {q:"Opposition in the endgame means:", opts:["Kings face each other with one square between them","Castling opposite sides","Trading Queens","Resigning"], ans:0},
+    {q:"A skewer is:", opts:["The opposite of a pin — the more valuable piece is attacked first","A type of castle","A pawn move","A draw claim"], ans:0},
+    {q:"Stalemate is a draw when:", opts:["The King is in check and has no moves","The King is NOT in check, it is your turn, and you have no legal moves","Both players agree","Threefold repetition only"], ans:1},
+    {q:"The first official World Champion was:", opts:["Bobby Fischer","Wilhelm Steinitz","Magnus Carlsen","Garry Kasparov"], ans:1}
+  ];
+  // Pick 5 relevant-ish questions (simple rotation based on week)
+  const start = ((grade * 7 + term * 3 + week) % (bank.length - 4));
+  return bank.slice(start, start + 5);
+}
+
+/* Simple puzzle generator — mate-in-1 / tactical themes */
+function generatePuzzles(grade, term, week) {
+  // Pre-defined simple puzzles (FEN + solution SAN or UCI)
+  const puzzles = [
+    {fen:"r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4", goal:"Scholar’s Mate idea — mate in 1", sol:"Qxf7#", hint:"Look at f7"},
+    {fen:"6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", goal:"Ladder idea — check the King", sol:"Re8#", hint:"Back rank"},
+    {fen:"4k3/8/8/8/8/8/4R3/4K3 w - - 0 1", goal:"Rook check", sol:"Re8+", hint:"Use the open file"},
+    {fen:"rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2", goal:"Fool’s Mate threat", sol:"Qh4#", hint:"Queen to h4"},
+    {fen:"8/8/8/8/8/4k3/8/R3K3 w Q - 0 1", goal:"Rook mate on the edge", sol:"Ra3#", hint:"Cut the King"},
+    {fen:"2k5/8/8/8/8/8/8/R3K3 w Q - 0 1", goal:"Check the King", sol:"Ra8+", hint:"Open file to the King"},
+    {fen:"r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", goal:"Italian development", sol:"O-O", hint:"Castle safely"},
+    {fen:"8/8/8/3k4/8/3K4/8/7R w - - 0 1", goal:"Force the King back", sol:"Rh5+", hint:"Check from the side"},
+    {fen:"4k3/8/8/8/8/8/8/4K2R w K - 0 1", goal:"Castle or check", sol:"Rh8#", hint:"Rook to the back rank"},
+    {fen:"rnb1kbnr/pppp1ppp/8/4p3/5PPq/8/PPPPP2P/RNBQKBNR w KQkq - 1 3", goal:"Defend against Fool’s Mate", sol:"g3", hint:"Block the Queen"},
+    {fen:"8/5k2/8/8/8/8/5K2/4R3 w - - 0 1", goal:"Cut and check", sol:"Re7+", hint:"Check the King"},
+    {fen:"6k1/8/6K1/8/8/8/8/5R2 w - - 0 1", goal:"Mate with Rook", sol:"Rf8#", hint:"Back rank mate"},
+    {fen:"8/8/8/4k3/8/4K3/8/7Q w - - 0 1", goal:"Queen check", sol:"Qe4+", hint:"Centralise the Queen"},
+    {fen:"4k3/8/8/8/8/8/8/Q3K3 w - - 0 1", goal:"Queen to the edge", sol:"Qa8+", hint:"Check on the long side"},
+    {fen:"r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4", goal:"You are in check — escape", sol:"Kxf7", hint:"Capture the Queen"},
+    {fen:"8/8/1k6/8/8/1K6/8/1R6 w - - 0 1", goal:"Opposition and check", sol:"Rb4+", hint:"Drive the King"},
+    {fen:"5k2/8/5K2/8/8/8/8/7R w - - 0 1", goal:"Mate in one", sol:"Rh8#", hint:"Back rank"},
+    {fen:"8/8/8/8/8/2k5/8/2K1R3 w - - 0 1", goal:"Simple mate", sol:"Re3#", hint:"Protect the check"},
+    {fen:"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", goal:"Respond to 1.e4", sol:"e5", hint:"Take the centre"},
+    {fen:"rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", goal:"Develop", sol:"Nc6", hint:"Defend e5 and develop"]}
+  ];
+  const start = ((grade * 11 + term * 5 + week * 3) % (puzzles.length - 9));
+  return puzzles.slice(start, start + 10);
+}
+
+/* ============ STATE ============ */
+let me = null; // {id, name, school, grade, xp, progress}
+let isTeacher = false;
+let currentTerm = 1;
+let currentWeekData = null;
+let currentGrade = 1;
+let mcqList = [], mcqIndex = 0, mcqScore = 0, mcqAnswers = [];
+let puzList = [], puzIndex = 0, puzScore = 0, puzBoard = null, puzGame = null, puzSolved = false;
+let game = null, board = null, userColor = "w", userTime = BASE_TIME, oppTime = BASE_TIME;
+let gameLive = false, timer = null, srcSq = null, lastTick = 0;
+let voiceEnabled = true;
+let speechSynth = window.speechSynthesis;
+
+/* ============ UTILS ============ */
+function el(id){ return document.getElementById(id); }
+function toast(msg){
+  const t = el("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"), 2800);
+}
+function hideAll(){
+  ["screen-welcome","screen-student-login","screen-teacher-login","screen-home","screen-week",
+   "screen-mcq","screen-puzzles","screen-play","screen-result","screen-leader","screen-teacher","screen-tour"]
+    .forEach(id => el(id).classList.add("hidden"));
+  el("nav-student").classList.add("hidden");
+}
+function showWelcome(){ hideAll(); el("screen-welcome").classList.remove("hidden"); }
+function showStudentLogin(){ hideAll(); el("screen-student-login").classList.remove("hidden"); }
+function showTeacherLogin(){ hideAll(); el("screen-teacher-login").classList.remove("hidden"); }
+function showSpectator(){ hideAll(); el("screen-tour").classList.remove("hidden"); loadTournaments(); }
+
+function speak(text){
+  if(!voiceEnabled || !speechSynth) return;
+  speechSynth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.92;
+  u.pitch = 0.75; // deeper
+  u.volume = 1;
+  // Prefer a deep male voice if available
+  const voices = speechSynth.getVoices();
+  const deep = voices.find(v => /male|david|daniel|google uk english male|microsoft david/i.test(v.name)) ||
+               voices.find(v => v.lang.startsWith("en") && v.name.toLowerCase().includes("male")) ||
+               voices.find(v => v.lang.startsWith("en"));
+  if(deep) u.voice = deep;
+  speechSynth.speak(u);
+}
+function toggleVoice(){
+  voiceEnabled = !voiceEnabled;
+  el("voice-btn").classList.toggle("speaking", false);
+  if(!voiceEnabled) speechSynth.cancel();
+  toast(voiceEnabled ? "Mr Dotun voice ON" : "Voice OFF");
+}
+function speakLesson(){
+  if(!currentWeekData) return;
+  speak("Hello class. This is Mr Dotun. Today's topic is " + currentWeekData.topic + ". " + currentWeekData.lesson);
+}
+
+/* ============ AUTH ============ */
+function doStudentLogin(){
+  const name = (el("stu-name").value || "").trim();
+  const school = (el("stu-school").value || "").trim() || "A-King School";
+  const grade = parseInt(el("stu-grade").value, 10);
+  const pass = el("stu-pass").value || "";
+  if(!name){ toast("Please enter your name"); return; }
+  if(pass !== CLASS_PASS){ toast("Wrong class password. Ask Mr Dotun."); return; }
+  const id = "p_" + name.toLowerCase().replace(/\s+/g,"_") + "_" + grade;
+  me = { id, name, school, grade, xp: 0, progress: {} };
+  // Load existing from cloud / local
+  loadStudentProgress().then(()=>{
+    currentGrade = me.grade;
+    currentTerm = 1;
+    showHome();
+    speak("Welcome " + name + ". I am Mr Dotun. Let's learn chess together.");
+  });
+}
+function doTeacherLogin(){
+  const pass = el("teacher-pass").value || "";
+  if(pass !== TEACHER_PASS){ toast("Wrong teacher password"); return; }
+  isTeacher = true;
+  hideAll();
+  el("screen-teacher").classList.remove("hidden");
+  el("teacher-content").innerHTML = "<p class='text-slate-400 text-sm'>Select an option above.</p>";
+  speak("Welcome Coach Dotun. Teacher tools are ready.");
+}
+function teacherLogout(){
+  isTeacher = false;
+  showWelcome();
+}
+
+async function loadStudentProgress(){
+  try{
+    const doc = await db.collection("aking_pupils").doc(me.id).get();
+    if(doc.exists){
+      const d = doc.data();
+      me.xp = d.xp || 0;
+      me.progress = d.progress || {};
+      me.name = d.name || me.name;
+      me.school = d.school || me.school;
+      me.grade = d.grade || me.grade;
+    } else {
+      await saveStudentProgress();
+    }
+  }catch(e){
+    // offline fallback
+    try{
+      const raw = localStorage.getItem("aking_"+me.id);
+      if(raw) Object.assign(me, JSON.parse(raw));
+    }catch(e2){}
+  }
+}
+async function saveStudentProgress(){
+  const payload = {
+    name: me.name, school: me.school, grade: me.grade,
+    xp: me.xp, progress: me.progress,
+    updated: Date.now()
+  };
+  try{ localStorage.setItem("aking_"+me.id, JSON.stringify(payload)); }catch(e){}
+  try{
+    await db.collection("aking_pupils").doc(me.id).set(payload, {merge:true});
+  }catch(e){ console.warn("cloud save failed", e); }
+}
+
+/* ============ HOME / WEEKS ============ */
+function showHome(){
+  hideAll();
+  el("screen-home").classList.remove("hidden");
+  el("nav-student").classList.remove("hidden");
+  document.querySelectorAll(".nav-item").forEach(n=>n.classList.toggle("active", n.dataset.screen==="home"));
+  el("home-name").textContent = me.name;
+  el("home-grade-label").textContent = "Grade " + me.grade;
+  el("home-xp").textContent = me.xp || 0;
+  renderWeeks();
+  updateHomeProgress();
+}
+function selectTerm(t){
+  currentTerm = t;
+  document.querySelectorAll(".term-btn").forEach(b=>b.classList.toggle("active", +b.dataset.term===t));
+  // simple active style
+  document.querySelectorAll(".term-btn").forEach(b=>{
+    if(+b.dataset.term===t){ b.style.borderColor="#fbbf24"; b.style.background="rgba(251,191,36,.15)"; }
+    else { b.style.borderColor=""; b.style.background=""; }
+  });
+  renderWeeks();
+}
+function renderWeeks(){
+  const list = el("week-list");
+  const weeks = (CURRICULUM[me.grade] && CURRICULUM[me.grade][currentTerm]) || [];
+  const unlockedMax = getUnlockedWeek();
+  list.innerHTML = weeks.map(w=>{
+    const key = `${me.grade}_${currentTerm}_${w.w}`;
+    const prog = me.progress[key] || {};
+    const done = prog.mcqDone && prog.puzDone && prog.aiDone;
+    const locked = w.w > unlockedMax;
+    const elo = eloFor(me.grade, currentTerm, w.w);
+    return `<div class="card week-card ${done?'done':''} ${locked?'locked':''}" onclick="${locked?'':'openWeek('+w.w+')'}">
+      <div class="flex justify-between items-start">
+        <div>
+          <div class="text-[10px] font-black uppercase text-slate-500">Week ${w.w}</div>
+          <div class="font-black text-white text-sm">${w.topic}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">AI Elo ${elo}</div>
+        </div>
+        <div class="text-right">
+          ${done?'<span class="badge badge-green">Done</span>':(locked?'<span class="badge badge-blue">Locked</span>':'<span class="badge badge-gold">Open</span>')}
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+}
+function getUnlockedWeek(){
+  // Unlock sequentially; if student starts in higher grade they get full access to that grade
+  // Simple: unlock all weeks of current grade, or progressive by completed weeks
+  let max = 1;
+  for(let t=1;t<=3;t++){
+    for(let w=1;w<=10;w++){
+      const key = `${me.grade}_${t}_${w}`;
+      if(me.progress[key] && me.progress[key].mcqDone) max = w + (t-1)*10 + 1;
+    }
+  }
+  return Math.min(10, Math.max(1, max > 10 ? 10 : max));
+}
+function updateHomeProgress(){
+  let done = 0;
+  for(let t=1;t<=3;t++){
+    for(let w=1;w<=10;w++){
+      const key = `${me.grade}_${t}_${w}`;
+      if(me.progress[key] && me.progress[key].mcqDone && me.progress[key].puzDone) done++;
+    }
+  }
+  const pct = Math.round(done / 30 * 100);
+  el("home-progress").style.width = pct + "%";
+  el("home-progress-label").textContent = done + " / 30 weeks completed this grade";
+}
+function openWeek(w){
+  const weeks = CURRICULUM[me.grade][currentTerm];
+  currentWeekData = weeks.find(x=>x.w===w);
+  if(!currentWeekData) return;
+  currentWeekData._term = currentTerm;
+  currentWeekData._grade = me.grade;
+  hideAll();
+  el("screen-week").classList.remove("hidden");
+  el("nav-student").classList.remove("hidden");
+  el("week-title").textContent = "Week " + w + " · Term " + currentTerm;
+  el("week-topic").textContent = currentWeekData.topic;
+  el("week-lesson").textContent = currentWeekData.lesson;
+  const key = `${me.grade}_${currentTerm}_${w}`;
+  const prog = me.progress[key] || {};
+  el("mcq-status").textContent = prog.mcqDone ? `Score ${prog.mcqScore}/5` : "Not started";
+  el("puzzle-status").textContent = prog.puzDone ? `Score ${prog.puzScore}/10` : "Not started";
+  el("ai-elo").textContent = eloFor(me.grade, currentTerm, w);
+  el("ai-status").innerHTML = `Elo <span id="ai-elo">${eloFor(me.grade,currentTerm,w)}</span> · Spot mistakes after`;
+  if(prog.mcqDone || prog.puzDone || prog.aiDone){
+    el("week-score-card").style.display = "block";
+    el("week-score-body").innerHTML = `
+      <div class="stats-row"><span class="stats-label">Quiz</span><span class="stats-val">${prog.mcqScore||0}/5</span></div>
+      <div class="stats-row"><span class="stats-label">Puzzles</span><span class="stats-val">${prog.puzScore||0}/10</span></div>
+      <div class="stats-row"><span class="stats-label">AI Game</span><span class="stats-val">${prog.aiResult||"—"}</span></div>`;
+  } else el("week-score-card").style.display = "none";
+}
+function backToHome(){ showHome(); }
+function backToWeek(){
+  if(currentWeekData) openWeek(currentWeekData.w);
+  else showHome();
+}
+
+/* ============ MCQ ============ */
+function startMCQ(){
+  if(!currentWeekData) return;
+  mcqList = generateMCQs(me.grade, currentTerm, currentWeekData.w, currentWeekData.topic);
+  mcqIndex = 0; mcqScore = 0; mcqAnswers = [];
+  hideAll();
+  el("screen-mcq").classList.remove("hidden");
+  renderMCQ();
+}
+function renderMCQ(){
+  const q = mcqList[mcqIndex];
+  el("mcq-progress").textContent = `Question ${mcqIndex+1} / ${mcqList.length}`;
+  el("mcq-question").textContent = q.q;
+  el("mcq-options").innerHTML = q.opts.map((o,i)=>
+    `<button type="button" class="mcq-opt" data-i="${i}" onclick="selectMCQ(${i})">${String.fromCharCode(65+i)}. ${o}</button>`
+  ).join("");
+  el("mcq-next").classList.add("hidden");
+  el("mcq-finish").classList.add("hidden");
+}
+function selectMCQ(i){
+  const q = mcqList[mcqIndex];
+  const opts = el("mcq-options").querySelectorAll(".mcq-opt");
+  opts.forEach(o=>o.classList.remove("selected","correct","wrong"));
+  opts[i].classList.add("selected");
+  if(i === q.ans){
+    opts[i].classList.add("correct");
+    mcqScore++;
+    speak("Correct!");
+  } else {
+    opts[i].classList.add("wrong");
+    opts[q.ans].classList.add("correct");
+    speak("Not quite. The answer is " + q.opts[q.ans]);
+  }
+  opts.forEach(o=>o.onclick=null);
+  mcqAnswers[mcqIndex] = i;
+  if(mcqIndex < mcqList.length-1) el("mcq-next").classList.remove("hidden");
+  else el("mcq-finish").classList.remove("hidden");
+}
+function nextMCQ(){ mcqIndex++; renderMCQ(); }
+async function finishMCQ(){
+  const key = `${me.grade}_${currentTerm}_${currentWeekData.w}`;
+  if(!me.progress[key]) me.progress[key] = {};
+  me.progress[key].mcqDone = true;
+  me.progress[key].mcqScore = mcqScore;
+  me.xp = (me.xp||0) + mcqScore * 10;
+  await saveStudentProgress();
+  toast(`Quiz complete · ${mcqScore}/5 · +${mcqScore*10} XP`);
+  speak(`You scored ${mcqScore} out of 5. Well done.`);
+  openWeek(currentWeekData.w);
+}
+
+/* ============ PUZZLES ============ */
+function startPuzzles(){
+  if(!currentWeekData) return;
+  puzList = generatePuzzles(me.grade, currentTerm, currentWeekData.w);
+  puzIndex = 0; puzScore = 0; puzSolved = false;
+  hideAll();
+  el("screen-puzzles").classList.remove("hidden");
+  setTimeout(renderPuzzle, 100);
+}
+function renderPuzzle(){
+  const p = puzList[puzIndex];
+  el("puz-progress").textContent = `Puzzle ${puzIndex+1} / ${puzList.length}`;
+  el("puz-score").textContent = puzScore + " correct";
+  el("puz-prompt").textContent = p.goal;
+  el("puz-status").textContent = "Your turn — make the move";
+  el("puz-next").classList.add("hidden");
+  el("puz-finish").classList.add("hidden");
+  puzSolved = false;
+  puzGame = new Chess(p.fen);
+  if(puzBoard) try{ puzBoard.destroy(); }catch(e){}
+  puzBoard = ChessBoard("puz-board", {
+    position: p.fen,
+    draggable: true,
+    pieceTheme,
+    onDragStart: (source, piece) => {
+      if(puzSolved) return false;
+      if(puzGame.game_over()) return false;
+      if((puzGame.turn()==="w" && piece.search(/^b/)!==-1) || (puzGame.turn()==="b" && piece.search(/^w/)!==-1)) return false;
+      return true;
+    },
+    onDrop: (source, target) => {
+      const move = puzGame.move({from:source, to:target, promotion:"q"});
+      if(move === null) return "snapback";
+      checkPuzzleSolution(move);
+    },
+    onSnapEnd: () => { puzBoard.position(puzGame.fen()); }
+  });
+}
+function checkPuzzleSolution(move){
+  const p = puzList[puzIndex];
+  const san = move.san;
+  const uci = move.from + move.to + (move.promotion||"");
+  if(san === p.sol || san.replace("+","#") === p.sol || uci === p.sol || san+"#" === p.sol || san+"+" === p.sol){
+    puzScore++;
+    puzSolved = true;
+    el("puz-status").textContent = "Correct! " + san;
+    el("puz-status").style.color = "#34d399";
+    speak("Excellent!");
+    if(puzIndex < puzList.length-1) el("puz-next").classList.remove("hidden");
+    else el("puz-finish").classList.remove("hidden");
+  } else {
+    el("puz-status").textContent = "Not the best move. Try again or use Hint.";
+    el("puz-status").style.color = "#f87171";
+    // undo
+    puzGame.undo();
+    puzBoard.position(puzGame.fen());
+  }
+}
+function puzHint(){
+  const p = puzList[puzIndex];
+  toast("Hint: " + (p.hint || "Look for checks and captures"));
+  speak(p.hint || "Look for checks and captures");
+}
+function puzSkip(){
+  if(puzIndex < puzList.length-1){ puzIndex++; renderPuzzle(); }
+  else finishPuzzles();
+}
+function nextPuzzle(){ puzIndex++; renderPuzzle(); }
+async function finishPuzzles(){
+  const key = `${me.grade}_${currentTerm}_${currentWeekData.w}`;
+  if(!me.progress[key]) me.progress[key] = {};
+  me.progress[key].puzDone = true;
+  me.progress[key].puzScore = puzScore;
+  me.xp = (me.xp||0) + puzScore * 5;
+  await saveStudentProgress();
+  toast(`Puzzles complete · ${puzScore}/10 · +${puzScore*5} XP`);
+  speak(`You solved ${puzScore} out of 10 puzzles. Keep practising.`);
+  openWeek(currentWeekData.w);
+}
+
+/* ============ AI GAME ============ */
+function startAIGame(){
+  if(!currentWeekData) return;
+  const elo = eloFor(me.grade, currentTerm, currentWeekData.w);
+  userColor = Math.random() < 0.5 ? "w" : "b";
+  game = new Chess();
+  userTime = BASE_TIME; oppTime = BASE_TIME;
+  gameLive = true;
+  lastTick = Date.now();
+  srcSq = null;
+  hideAll();
+  el("screen-play").classList.remove("hidden");
+  el("me-name").textContent = me.name;
+  el("opp-name").textContent = "A-King Bot · Elo " + elo;
+  el("play-elo").textContent = "Elo " + elo;
+  el("me-side-label").textContent = userColor==="w" ? "⬜ White · you" : "⬛ Black · you";
+  el("clock-me").textContent = "10:00";
+  el("clock-opp").textContent = "10:00";
+  el("status").textContent = userColor==="w" ? "Your turn" : "Bot is thinking…";
+  if(board) try{ board.destroy(); }catch(e){}
+  setTimeout(()=>{
+    board = ChessBoard("board", {
+      draggable: false,
+      position: "start",
+      orientation: userColor==="w" ? "white" : "black",
+      pieceTheme
+    });
+    $("#board").off("click").on("click", "[class*='square-']", function(){
+      onSquareClick($(this).attr("data-square"));
+    });
+  }, 60);
+  if(timer) clearInterval(timer);
+  timer = setInterval(tickClocks, 250);
+  if(userColor==="b") setTimeout(requestAIMove, 800);
+  speak("Game starts. You are " + (userColor==="w"?"White":"Black") + ". Take your time and think.");
+}
+function fmt(sec){
+  const m = Math.floor(sec/60), s = sec%60;
+  return m + ":" + (s<10?"0":"") + s;
+}
+function tickClocks(){
+  if(!gameLive || !game) return;
+  if(game.game_over()){ finishAIGame(); return; }
+  const now = Date.now();
+  let d = Math.floor((now - lastTick)/1000);
+  if(d <= 0) return;
+  lastTick += d*1000;
+  if(game.turn() === userColor){
+    userTime = Math.max(0, userTime - d);
+    el("clock-me").textContent = fmt(userTime);
+    el("clock-me").classList.toggle("low", userTime<=30);
+    el("clock-me").classList.add("active");
+    el("clock-opp").classList.remove("active");
+    if(userTime <= 0){ endAIGame(0, "Lost on time"); return; }
+  } else {
+    oppTime = Math.max(0, oppTime - d);
+    el("clock-opp").textContent = fmt(oppTime);
+    el("clock-opp").classList.toggle("low", oppTime<=30);
+    el("clock-opp").classList.add("active");
+    el("clock-me").classList.remove("active");
+    if(oppTime <= 0){ endAIGame(1, "Bot lost on time"); return; }
+  }
+}
+function onSquareClick(sq){
+  if(!gameLive || !game || game.game_over() || game.turn() !== userColor) return;
+  if(!srcSq){
+    const p = game.get(sq);
+    if(p && p.color === userColor){
+      srcSq = sq;
+      $(".square-"+sq).addClass("highlight-select");
+      game.moves({square:sq, verbose:true}).forEach(m => $(".square-"+m.to).addClass("highlight-legal"));
+    }
+    return;
+  }
+  const mv = game.move({from:srcSq, to:sq, promotion:"q"});
+  $(".highlight-select, .highlight-legal").removeClass("highlight-select highlight-legal");
+  srcSq = null;
+  if(!mv) return;
+  board.position(game.fen());
+  el("status").textContent = "Bot is thinking…";
+  if(game.game_over()){ finishAIGame(); return; }
+  setTimeout(requestAIMove, 400 + Math.random()*800);
+}
+function requestAIMove(){
+  if(!game || game.game_over() || game.turn() === userColor) return;
+  const elo = eloFor(me.grade, currentTerm, currentWeekData.w);
+  const depth = depthForElo(elo);
+  // Simple minimax-ish with random blunders for lower Elo
+  const blunderChance = Math.max(0, (1600 - elo) / 2000);
+  let move = null;
+  if(Math.random() < blunderChance){
+    const legal = game.moves({verbose:true});
+    if(legal.length) move = legal[Math.floor(Math.random()*legal.length)];
+  } else {
+    move = pickBestMove(game, depth);
+  }
+  if(move){
+    game.move(move);
+    board.position(game.fen());
+    el("status").textContent = "Your turn";
+  }
+  if(game.game_over()) finishAIGame();
+}
+function pickBestMove(g, depth){
+  const legal = g.moves({verbose:true});
+  if(!legal.length) return null;
+  // Material evaluation + simple search
+  let best = null, bestScore = -99999;
+  const turn = g.turn();
+  for(const m of legal){
+    g.move(m);
+    let score = -evaluate(g);
+    if(depth > 1 && !g.game_over()){
+      const reply = pickBestMove(g, depth-1);
+      if(reply){ g.move(reply); score = evaluate(g); g.undo(); }
+    }
+    g.undo();
+    // Prefer checks and captures slightly
+    if(m.captured) score += 5;
+    if(m.san.includes("+") || m.san.includes("#")) score += 15;
+    if(score > bestScore){ bestScore = score; best = m; }
+  }
+  return best || legal[0];
+}
+function evaluate(g){
+  if(g.in_checkmate()) return g.turn()==="w" ? -10000 : 10000;
+  if(g.in_draw()) return 0;
+  const vals = {p:1, n:3, b:3, r:5, q:9, k:0};
+  let score = 0;
+  const boardState = g.board();
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const p = boardState[r][c];
+    if(p) score += (p.color==="w"?1:-1) * (vals[p.type]||0);
+  }
+  return score;
+}
+function finishAIGame(){
+  if(!game) return;
+  let points = 0.5, reason = "Draw";
+  if(game.in_checkmate()){
+    points = game.turn() === userColor ? 0 : 1;
+    reason = points===1 ? "Checkmate — you win!" : "Checkmate — you lost";
+  } else if(game.in_draw() || game.in_stalemate() || game.insufficient_material() || game.in_threefold_repetition()){
+    points = 0.5; reason = "Draw";
+  }
+  endAIGame(points, reason);
+}
+function resignAI(){ if(gameLive && confirm("Resign this game?")) endAIGame(0, "You resigned"); }
+function offerDrawAI(){ toast("Bot declines the draw for now — keep playing!"); }
+function abortAIGame(){
+  if(timer) clearInterval(timer);
+  gameLive = false;
+  openWeek(currentWeekData.w);
+}
+async function endAIGame(points, reason){
+  gameLive = false;
+  if(timer){ clearInterval(timer); timer = null; }
+  const key = `${me.grade}_${currentTerm}_${currentWeekData.w}`;
+  if(!me.progress[key]) me.progress[key] = {};
+  me.progress[key].aiDone = true;
+  me.progress[key].aiResult = points===1 ? "Win" : (points===0.5 ? "Draw" : "Loss");
+  me.progress[key].aiPoints = points;
+  me.xp = (me.xp||0) + Math.round(points * 30);
+  await saveStudentProgress();
+
+  // Simple post-game notes
+  const notes = [];
+  if(points === 1) notes.push("Excellent result! You outplayed the bot.");
+  else if(points === 0.5) notes.push("A hard-fought draw. Review the opening next time.");
+  else notes.push("Tough loss. Look at where your king became unsafe or where you hung a piece.");
+  notes.push("Remember the topic of the week: " + currentWeekData.topic + ".");
+  notes.push("Play again or return to the week module to finish remaining tasks.");
+
+  hideAll();
+  el("screen-result").classList.remove("hidden");
+  el("result-emoji").textContent = points===1 ? "🏆" : (points===0.5 ? "🤝" : "😔");
+  el("result-title").textContent = points===1 ? "You won!" : (points===0.5 ? "Draw" : "Defeat");
+  el("result-sub").textContent = reason;
+  el("result-notes").innerHTML = notes.map(n=>`<p>• ${n}</p>`).join("");
+  speak(points===1 ? "Congratulations! You won the game." : (points===0.5 ? "The game is a draw." : "You lost this time. Study the notes and try again."));
+}
+
+/* ============ LEADERBOARD ============ */
+function navTo(screen){
+  document.querySelectorAll(".nav-item").forEach(n=>n.classList.toggle("active", n.dataset.screen===screen));
+  if(screen==="home") showHome();
+  else if(screen==="leader"){ hideAll(); el("screen-leader").classList.remove("hidden"); el("nav-student").classList.remove("hidden"); refreshLeaderboard(); }
+  else if(screen==="tour"){ hideAll(); el("screen-tour").classList.remove("hidden"); el("nav-student").classList.remove("hidden"); loadTournaments(); }
+  else if(screen==="profile"){ toast("Profile · " + me.name + " · Grade " + me.grade + " · XP " + me.xp); }
+}
+async function refreshLeaderboard(){
+  const body = el("leader-body");
+  body.innerHTML = "<div class='text-slate-500 text-sm text-center py-4'>Loading…</div>";
+  try{
+    const snap = await db.collection("aking_pupils").orderBy("xp","desc").limit(40).get();
+    if(snap.empty){ body.innerHTML = "<div class='text-slate-500 text-sm text-center py-4'>No pupils yet</div>"; return; }
+    let html = "";
+    let rank = 0;
+    snap.forEach(doc=>{
+      rank++;
+      const d = doc.data();
+      const you = me && doc.id === me.id;
+      html += `<div class="leader-row" style="${you?'background:rgba(52,211,153,.12);border-radius:8px;padding:8px':''}">
+        <div><span class="font-black text-amber-400 mr-2">#${rank}</span>
+        <span class="font-bold text-white">${esc(d.name||"?")}</span>
+        <span class="text-[11px] text-slate-500 ml-1">G${d.grade||"?"}</span></div>
+        <div class="font-black text-emerald-400">${d.xp||0} XP</div>
+      </div>`;
+    });
+    body.innerHTML = html;
+  }catch(e){
+    body.innerHTML = "<div class='text-rose-300 text-sm text-center py-4'>Could not load (offline?)</div>";
+  }
+}
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+/* ============ TEACHER TOOLS ============ */
+async function showTeacherScores(){
+  const content = el("teacher-content");
+  content.innerHTML = "<p class='text-slate-400 text-sm'>Loading all pupil scores…</p>";
+  try{
+    const snap = await db.collection("aking_pupils").orderBy("xp","desc").limit(100).get();
+    let html = `<div class="card overflow-x-auto"><table>
+      <thead><tr><th>#</th><th>Name</th><th>School</th><th>Grade</th><th>XP</th><th>Weeks done</th></tr></thead><tbody>`;
+    let r=0;
+    snap.forEach(doc=>{
+      r++;
+      const d = doc.data();
+      let done=0;
+      if(d.progress) Object.values(d.progress).forEach(p=>{ if(p.mcqDone&&p.puzDone) done++; });
+      html += `<tr><td>${r}</td><td class="font-bold text-white">${esc(d.name)}</td><td>${esc(d.school||"—")}</td>
+        <td>${d.grade}</td><td class="text-amber-300 font-black">${d.xp||0}</td><td>${done}</td></tr>`;
+    });
+    html += "</tbody></table></div>";
+    content.innerHTML = html || "<p class='text-slate-500'>No data yet</p>";
+  }catch(e){ content.innerHTML = "<p class='text-rose-300'>Error loading scores</p>"; }
+}
+function showCreateTournament(){
+  const content = el("teacher-content");
+  content.innerHTML = `
+    <div class="card">
+      <h3 class="text-xs font-black uppercase tracking-widest text-amber-400 mb-3">Create tournament</h3>
+      <label class="text-[10px] font-black uppercase text-slate-500 mb-1 block">Name</label>
+      <input id="tn-name" type="text" placeholder="e.g. Grade 3 Rapid Arena" class="mb-2">
+      <label class="text-[10px] font-black uppercase text-slate-500 mb-1 block">Start time (local)</label>
+      <input id="tn-start" type="datetime-local" class="mb-2" style="color-scheme:dark">
+      <label class="text-[10px] font-black uppercase text-slate-500 mb-1 block">Time control (minutes)</label>
+      <input id="tn-tc" type="number" value="10" min="1" max="60" class="mb-2">
+      <label class="text-[10px] font-black uppercase text-slate-500 mb-1 block">Join code (optional)</label>
+      <input id="tn-code" type="text" placeholder="Auto-generated if empty" class="mb-3">
+      <button type="button" class="btn-gold w-full" onclick="createTournament()">Create &amp; publish</button>
+    </div>
+    <div class="card mt-3">
+      <h3 class="text-xs font-black uppercase tracking-widest text-emerald-400 mb-2">Active tournaments</h3>
+      <div id="teacher-tn-list">Loading…</div>
+    </div>`;
+  loadTeacherTournaments();
+}
+async function createTournament(){
+  const name = (el("tn-name").value||"").trim() || "A-King Arena";
+  const start = el("tn-start").value ? new Date(el("tn-start").value).getTime() : Date.now() + 5*60000;
+  const tc = parseInt(el("tn-tc").value,10) || 10;
+  let code = (el("tn-code").value||"").trim().toUpperCase() || ("AK"+Math.random().toString(36).slice(2,7).toUpperCase());
+  try{
+    await db.collection("aking_tournaments").doc(code).set({
+      name, startAt: start, timeControl: tc, code,
+      createdBy: "Mr Dotun", created: Date.now(), status: "open",
+      players: []
+    });
+    toast("Tournament created · Code: " + code);
+    speak("Tournament " + name + " is ready. Code " + code.split("").join(" "));
+    loadTeacherTournaments();
+  }catch(e){ toast("Failed to create"); console.error(e); }
+}
+async function loadTeacherTournaments(){
+  const box = el("teacher-tn-list");
+  if(!box) return;
+  try{
+    const snap = await db.collection("aking_tournaments").orderBy("created","desc").limit(10).get();
+    if(snap.empty){ box.innerHTML = "<p class='text-slate-500 text-sm'>None yet</p>"; return; }
+    let html = "";
+    snap.forEach(doc=>{
+      const d = doc.data();
+      html += `<div class="leader-row"><div><span class="font-bold text-white">${esc(d.name)}</span>
+        <span class="text-[11px] text-slate-500 ml-1">${d.code}</span></div>
+        <span class="badge badge-gold">${d.status||"open"}</span></div>`;
+    });
+    box.innerHTML = html;
+  }catch(e){ box.innerHTML = "<p class='text-rose-300 text-sm'>Error</p>"; }
+}
+async function loadTournaments(){
+  const box = el("tour-list");
+  box.innerHTML = "<p class='text-slate-500 text-sm'>Loading…</p>";
+  try{
+    const snap = await db.collection("aking_tournaments").where("status","==","open").limit(15).get();
+    if(snap.empty){ box.innerHTML = "<p class='text-slate-500 text-sm'>No open tournaments right now. Ask Mr Dotun to create one.</p>"; return; }
+    let html = "";
+    snap.forEach(doc=>{
+      const d = doc.data();
+      const when = d.startAt ? new Date(d.startAt).toLocaleString() : "Soon";
+      html += `<div class="card week-card" onclick="prefillJoin('${d.code}')">
+        <div class="font-black text-white">${esc(d.name)}</div>
+        <div class="text-[11px] text-slate-400">Code ${d.code} · ${d.timeControl||10} min · ${when}</div>
+      </div>`;
+    });
+    box.innerHTML = html;
+  }catch(e){ box.innerHTML = "<p class='text-rose-300 text-sm'>Could not load tournaments</p>"; }
+}
+function prefillJoin(code){ el("tour-code").value = code; }
+async function joinTournament(){
+  const code = (el("tour-code").value||"").trim().toUpperCase();
+  const name = (el("tour-player-name").value||"").trim() || (me && me.name) || "Player";
+  if(!code){ toast("Enter a tournament code"); return; }
+  try{
+    const ref = db.collection("aking_tournaments").doc(code);
+    const doc = await ref.get();
+    if(!doc.exists){ toast("Tournament not found"); return; }
+    const d = doc.data();
+    const players = d.players || [];
+    if(!players.find(p=>p.name===name)){
+      players.push({name, joined: Date.now()});
+      await ref.update({players});
+    }
+    toast("Joined " + d.name + "! Pairings will appear when the tournament starts.");
+    speak("You have joined the tournament " + d.name);
+  }catch(e){ toast("Join failed"); console.error(e); }
+}
+
+/* ============ BOOT ============ */
+speechSynth.onvoiceschanged = ()=>{};
+showWelcome();
+</script>
+</body>
+</html>
