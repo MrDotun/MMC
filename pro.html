@@ -211,6 +211,7 @@
     <script src="stockfish-global.js"></script>
     <script src="threats-global.js"></script>
     <script src="positional-global.js"></script>
+    <script src="motives-global.js"></script>
 
     <script>
         let globalChunks = [];
@@ -1344,7 +1345,15 @@
                         pathToHere: pathStr,
                         pathArray: pathArray,
                         last3Moves: last3,
-                        san: sanUsed
+                        san: sanUsed,
+                        // Verbose move data for motives detector
+                        from: moveObj ? moveObj.from : null,
+                        to: moveObj ? moveObj.to : null,
+                        piece: moveObj ? moveObj.piece : null,
+                        color: moveObj ? moveObj.color : null,
+                        flags: moveObj ? moveObj.flags : null,
+                        captured: moveObj ? moveObj.captured : null,
+                        promotion: moveObj ? moveObj.promotion : null
                     };
 
                     chunks.push(newChunk);
@@ -2039,6 +2048,32 @@ MOVE: ${sanDisplay} by ${sideJustPlayed}`;
                 if (userNotes[c.id]) lineOutput += `\nYOUR NOTE: ${userNotes[c.id]}`;
                 if (fenAfter) lineOutput += `\nFEN: ${fenAfter}`;
 
+                // MOTIVES: concrete reasons for this move (pawn/knight/bishop/rook/queen)
+                if (typeof analyzeMoveMotives === "function" && c.moveParsed !== false && c.from && c.to && c.piece) {
+                    try {
+                        const gameBefore = new Chess();
+                        const gameAfter  = new Chess();
+                        if (gameBefore.load(c.fen) && gameAfter.load(fenAfter || c.fen)) {
+                            const verbose = {
+                                from: c.from,
+                                to: c.to,
+                                piece: c.piece,
+                                color: c.color || (sideJustPlayed === "White" ? "w" : "b"),
+                                san: sanDisplay,
+                                captured: c.captured || undefined,
+                                flags: c.flags || "",
+                                promotion: c.promotion || undefined
+                            };
+                            const motives = analyzeMoveMotives(gameBefore, verbose, gameAfter, weSide);
+                            if (motives && motives.summary) {
+                                lineOutput += `\nMOTIVES: ${motives.summary}`;
+                            }
+                        }
+                    } catch (motErr) {
+                        // silent — motives are guidance only
+                    }
+                }
+
                 if (onProgress) onProgress(currentStep, totalSelectedMoves, `${c.moveNum}.${sanDisplay}`);
 
                 // END PLAN only at variation ends — Stockfish ideas for how to continue
@@ -2070,7 +2105,7 @@ We play ${weSide}. Always say "we/our" for our side. Say "${theySide}" for the o
 1. TAKE YOUR TIME. Do not rush. Think carefully about every position.
 2. You MUST use web search (or any available tools) to look up real GM explanations of the opening ideas, typical plans, and the concrete reasons behind important tactical or positional decisions in this structure. This is compulsory — do not rely only on training data.
 3. Critically examine the position after each move using the FEN.
-4. Identify the REAL main idea of the move. Never invent a secondary or wrong reason (example of what you must NEVER do: “the knight goes to e5 and attacks g6” when the true point is to go to c6). Strong players immediately detect such shallow AI explanations.
+4. Identify the REAL main idea of the move. Use MOTIVES as strong guidance when present. Never invent a secondary or wrong reason (example of what you must NEVER do: “the knight goes to e5 and attacks g6” when the true point is to go to c6). Strong players immediately detect such shallow AI explanations.
 5. Explain WHY the given JUDGMENT / sign was awarded. Especially when the judgment is “compensation” or “counterplay”: clearly state the concrete sources of compensation and why we have no serious reason to worry.
 6. Only after the above critical work may you write the final student comment.
 
@@ -2079,6 +2114,7 @@ We play ${weSide}. Always say "we/our" for our side. Say "${theySide}" for the o
 - JUDGMENT: the GM evaluation symbol in words (equal / unclear / compensation / slight edge…). Your comment MUST match this exactly.
 - NEXT: the next 1–2 moves on the GM line (context only).
 - FEN: the position after the move.
+- MOTIVES: concrete reasons detected for this move (gains space, develops with tempo, breaks the pin, occupies the open file, threatens the bishop pair, prophylaxis, etc.). Prefer these real ideas. Never invent a different reason.
 - VARIATION END + END PLAN: only on the last move of a variation. END PLAN is Stockfish’s idea of how we can continue — turn it into natural words, do not copy it.
 - YOUR NOTE: overrides everything if present.
 
