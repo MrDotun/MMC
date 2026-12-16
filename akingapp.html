@@ -189,14 +189,25 @@ td{padding:8px 5px;border-bottom:1px solid rgba(255,255,255,.05)}
       <div class="text-sm text-slate-300 leading-relaxed" id="week-lesson"></div><div id="lesson-visual" class="mt-3 text-[12px] text-emerald-300/90 font-semibold"></div>
       <button type="button" class="btn-soft mt-3 text-[11px]" onclick="speakLesson()"><i class="fas fa-volume-up mr-1"></i> Hear Mr Dotun explain</button>
     </div>
+    <div class="card mb-1">
+      <div class="text-[10px] font-black uppercase tracking-widest text-amber-400 mb-2">Today's required tasks</div>
+      <div class="text-xs text-slate-400 mb-1">Complete all three for a full week tick</div>
+      <div id="task-ticks" class="text-sm space-y-1"></div>
+    </div>
     <div class="grid grid-cols-2 gap-2">
       <button type="button" class="card text-left week-card" onclick="startMCQ()">
-        <div class="text-2xl mb-1">📝</div>
+        <div class="flex justify-between items-start">
+          <div class="text-2xl mb-1">📝</div>
+          <span id="tick-mcq" class="text-lg">⬜</span>
+        </div>
         <div class="font-black text-white text-sm">Quiz (5 Qs)</div>
         <div class="text-[11px] text-slate-400" id="mcq-status">Not started</div>
       </button>
       <button type="button" class="card text-left week-card" onclick="startPuzzles()">
-        <div class="text-2xl mb-1">🧩</div>
+        <div class="flex justify-between items-start">
+          <div class="text-2xl mb-1">🧩</div>
+          <span id="tick-puz" class="text-lg">⬜</span>
+        </div>
         <div class="font-black text-white text-sm">Puzzles (5)</div>
         <div class="text-[11px] text-slate-400" id="puzzle-status">Not started</div>
       </button>
@@ -204,12 +215,14 @@ td{padding:8px 5px;border-bottom:1px solid rgba(255,255,255,.05)}
     <button type="button" class="card text-left week-card w-full" onclick="startAIGame()">
       <div class="flex items-center gap-3">
         <div class="text-3xl">🤖</div>
-        <div>
+        <div class="flex-1">
           <div class="font-black text-white">Play vs AI · 10 min</div>
-          <div class="text-[11px] text-slate-400" id="ai-status">Elo <span id="ai-elo">400</span> · Spot mistakes after</div>
+          <div class="text-[11px] text-slate-400" id="ai-status">Elo <span id="ai-elo">400</span></div>
         </div>
+        <span id="tick-ai" class="text-lg">⬜</span>
       </div>
     </button>
+    <button type="button" class="btn-soft w-full mt-2" onclick="openClassFromApp()">🎥 Live classroom (board + coach audio)</button>
     <div class="card" id="week-score-card" style="display:none">
       <h3 class="text-xs font-black uppercase tracking-widest text-emerald-400 mb-2">This week’s score</h3>
       <div id="week-score-body" class="text-sm"></div>
@@ -283,6 +296,11 @@ td{padding:8px 5px;border-bottom:1px solid rgba(255,255,255,.05)}
 <!-- ===== RESULT / ANALYSIS ===== -->
 <div id="screen-result" class="screen hidden px-4 py-8">
   <div class="max-w-md mx-auto text-center">
+    <div id="win-banner" class="hidden mb-4 rounded-2xl p-5" style="background:linear-gradient(145deg,rgba(16,185,129,.25),rgba(251,191,36,.15));border:1px solid rgba(52,211,153,.45);box-shadow:0 0 40px rgba(52,211,153,.15)">
+      <div class="text-5xl mb-2">🎉🏆🎉</div>
+      <div class="text-2xl font-black text-emerald-300">Brilliant!</div>
+      <div class="text-sm text-emerald-100/90 mt-1">You defeated the AI — excellent work!</div>
+    </div>
     <div class="text-5xl mb-3" id="result-emoji">🏆</div>
     <h2 class="text-2xl font-black text-white mb-1" id="result-title">You won!</h2>
     <p class="text-slate-400 text-sm mb-4" id="result-sub">Great game</p>
@@ -716,87 +734,207 @@ const CURRICULUM = {
 
 /* Sample MCQs per topic type (generated thematically) */
 function generateMCQs(grade, term, week, topic) {
-  // Topic-specific question banks by grade band
-  const G1 = [
-    {q:"How many squares are on a chessboard?", opts:["64","32","100","16"], ans:0},
-    {q:"A vertical line of squares is called a:", opts:["Rank","File","Diagonal","Column of kings"], ans:1},
-    {q:"A horizontal line of squares is called a:", opts:["File","Diagonal","Rank","Castle"], ans:2},
-    {q:"How does a Rook move?", opts:["Only diagonally","Any number of squares vertically or horizontally","In an L-shape","One square any way"], ans:1},
-    {q:"How does a Bishop move?", opts:["Vertically only","Diagonally any number of squares","One square forward","Jumps over pieces"], ans:1},
-    {q:"Which piece can jump over other pieces?", opts:["Queen","Rook","Knight","Bishop"], ans:2},
-    {q:"How does a Knight move?", opts:["In a straight line","In an L-shape (2 then 1)","Only one square","Diagonally only"], ans:1},
-    {q:"The Queen combines the power of:", opts:["King and Pawn","Rook and Bishop","Knight and Rook","Two Bishops"], ans:1},
-    {q:"Pawns capture by moving:", opts:["Straight forward","One square diagonally forward","Two squares sideways","Backwards"], ans:1},
-    {q:"On its first move a pawn may move:", opts:["Only 1 square","1 or 2 squares forward","3 squares","Any number"], ans:1},
-    {q:"What is the value of a Queen?", opts:["5","3","9","1"], ans:2},
-    {q:"What is the value of a Rook?", opts:["5","3","9","1"], ans:0},
-    {q:"What is the value of a Knight?", opts:["5","1","3","9"], ans:2},
-    {q:"What is the value of a Pawn?", opts:["3","1","5","0"], ans:1},
-    {q:"The King is worth:", opts:["0 points","1 point","Priceless / the game","9 points"], ans:2},
-    {q:"What does CHECK mean?", opts:["The King is safe","The King is under attack","The game is drawn","You must castle"], ans:1},
-    {q:"How many ways can you get out of check (MIC)?", opts:["1","2","3","5"], ans:2},
-    {q:"MIC stands for:", opts:["Move, Interpose, Capture","Mate, Ignore, Castle","Move, Ignore, Capture","Mate, Interpose, Castle"], ans:0},
-    {q:"Checkmate means:", opts:["King is in check but can escape","King is in check and cannot be saved","A draw by agreement","King captures the Queen"], ans:1},
-    {q:"An open file has:", opts:["Two opposing pawns","No pawns on it","Only one pawn","Only the King"], ans:1}
-  ];
-  const G2 = [
-    {q:"Castling is written as:", opts:["K-R","0-0 or 0-0-0","Castle!","C"], ans:1},
-    {q:"You may castle only if:", opts:["King is in check","King and Rook have not moved and path is clear","You have lost a piece","It is move 20"], ans:1},
-    {q:"Fool's Mate is the fastest mate in:", opts:["4 moves","2 moves","10 moves","1 move"], ans:1},
-    {q:"Scholar's Mate often attacks the weak square:", opts:["a1","f7 (or f2)","h8","e4"], ans:1},
-    {q:"A good opening principle is:", opts:["Move the same piece many times","Develop pieces and castle early","Only push wing pawns","Ignore the centre"], ans:1},
-    {q:"Long-ranged pieces include:", opts:["Knight and Pawn","Rook, Bishop and Queen","Only the King","Only Pawns"], ans:1},
-    {q:"J'adoube means:", opts:["I resign","I adjust (the piece)","Check","Draw"], ans:1},
-    {q:"The Ladder Mate uses:", opts:["Two Knights","Two Rooks working together","Only the Queen","King and Pawn"], ans:1},
-    {q:"Short castling is:", opts:["0-0-0","0-0","O-O-O-O","Castle short"], ans:1},
-    {q:"After castling, you should try to:", opts:["Leave Rooks disconnected","Connect the Rooks on the back rank","Never move again","Sacrifice the Queen"], ans:1}
-  ];
-  const G3 = [
-    {q:"A pin means:", opts:["Capturing two pieces","A piece cannot move without exposing a more valuable piece","Checking the King","Promoting a pawn"], ans:1},
-    {q:"A fork is when:", opts:["One piece attacks two or more enemy pieces at once","You castle both sides","You promote","You resign"], ans:0},
-    {q:"A passed pawn has:", opts:["Enemy pawns blocking it","No enemy pawns in front or on adjacent files","Doubled friends","Must be on the a-file"], ans:1},
-    {q:"When a pawn reaches the last rank it must:", opts:["Stay a pawn","Become a King","Promote to Q, R, B or N","Disappear"], ans:2},
-    {q:"Discovered check happens when:", opts:["You castle","Moving one piece reveals a check from a piece behind","You capture en passant","The King moves"], ans:1},
-    {q:"Isolated pawns are usually:", opts:["Very strong","Weak targets","Always passed","Worth 5 points"], ans:1},
-    {q:"The evaluation symbol !! means:", opts:["Blunder","Brilliant move","Mistake","Interesting"], ans:1},
-    {q:"The symbol ?? means:", opts:["Good move","Blunder","Interesting","Check"], ans:1},
-    {q:"Kiss of Death checkmate uses:", opts:["Two Rooks","Queen and King","Knight only","Four pawns"], ans:1},
-    {q:"Blitz games are typically:", opts:["30+ minutes","3 to 5 minutes per player","Only correspondence","Without a clock"], ans:1}
-  ];
-  const G4 = [
-    {q:"A skewer is:", opts:["The same as a pin","Opposite of a pin — valuable piece is attacked first","A type of castle","A pawn move"], ans:1},
-    {q:"Stalemate is a draw when:", opts:["King is in check with no moves","King is NOT in check, it is your turn, and you have no legal moves","Both agree only","Threefold only"], ans:1},
-    {q:"Zugzwang means:", opts:["You must move and every move worsens your position","You can pass your turn","Forced checkmate","Castling"], ans:0},
-    {q:"Material advantage means:", opts:["Better piece placement only","Being ahead in points of pieces","Having a safer King only","More space"], ans:1},
-    {q:"Opposition in the endgame means:", opts:["Kings face each other with one square between","Castling opposite sides","Trading Queens","Resigning"], ans:0},
-    {q:"The Rule of the Square helps you:", opts:["Castle faster","Know if a King can catch a passed pawn","Name files","Count material"], ans:1},
-    {q:"A gambit is:", opts:["Always a blunder","An early pawn sacrifice for activity or attack","Only played by Black","Illegal"], ans:1},
-    {q:"Insufficient material is a draw example:", opts:["King and Queen vs King","King vs King","King and Rook vs King","Two Queens vs King"], ans:1},
-    {q:"Deflection means:", opts:["Luring a piece to a bad square","Forcing a defender away from an important duty","Castling long","Promoting"], ans:1},
-    {q:"An uncastled King in the centre is often:", opts:["Very safe","In danger of a quick attack","Required by the rules","Worth extra points"], ans:1}
-  ];
-  const G5 = [
-    {q:"The primary centre squares are:", opts:["a1, h1, a8, h8","e4, e5, d4, d5","c3, f3, c6, f6","b2, g2, b7, g7"], ans:1},
-    {q:"En passant must be played:", opts:["Any time later","Immediately on the next move after the double-step","After castling","Only in blitz"], ans:1},
-    {q:"FIDE Master (FM) requires about:", opts:["1200 rating","2300 FIDE rating","1000 rating","World Champion title"], ans:1},
-    {q:"The first official World Champion was:", opts:["Bobby Fischer","Wilhelm Steinitz","Magnus Carlsen","Garry Kasparov"], ans:1},
-    {q:"A weak square (hole) is best occupied by a:", opts:["Pawn only","Knight","King in the opening","Rook on rank 1 only"], ans:1},
-    {q:"Critical squares in King and Pawn endings help you:", opts:["Castle","Know if the pawn can promote","Name the opening","Checkmate with two Knights"], ans:1},
-    {q:"Interference is a tactic that:", opts:["Blocks a defensive line with a sacrifice","Always means stalemate","Only works with pawns","Is the same as castling"], ans:0},
-    {q:"Clearance means:", opts:["Resigning","Moving your own piece out of the way (often with tempo) to free a line","Only capturing","Drawing by agreement"], ans:1},
-    {q:"Sicilian Defence starts with:", opts:["1.e4 e5","1.e4 c5","1.d4 d5","1.e4 e6"], ans:1},
-    {q:"French Defence starts with:", opts:["1.e4 c5","1.e4 e6","1.d4 Nf6","1.e4 e5"], ans:1}
-  ];
-  let bank = G1;
-  if(grade === 2) bank = G2;
-  else if(grade === 3) bank = G3;
-  else if(grade === 4) bank = G4;
-  else if(grade >= 5) bank = G5;
-  // Rotate within the grade bank so weeks feel different
-  const start = ((term * 3 + week * 2) % Math.max(1, bank.length - 4));
-  const picked = [];
-  for(let i=0;i<5;i++) picked.push(bank[(start + i) % bank.length]);
-  return picked;
+  // Questions tied to THIS week's topic (A-King syllabus)
+  const T = String(topic || "").toLowerCase();
+  const packs = [];
+
+  function add(q, opts, ans){ packs.push({q:q, opts:opts, ans:ans}); }
+
+  // --- Match by topic keywords (order matters: more specific first) ---
+  if(/fool/.test(T)){
+    add("Fool's Mate is the fastest checkmate in how many moves?", ["4","2","10","6"], 1);
+    add("Fool's Mate usually happens because a player weakens which side?", ["Queenside","Kingside (f and g pawns)","Only the centre","The back rank only"], 1);
+    add("In Fool's Mate, which piece often delivers mate?", ["Knight","Queen","Rook","Bishop"], 1);
+    add("To avoid Fool's Mate you should:", ["Push f and g pawns early","Develop safely and not open the King","Never move pawns","Only castle"], 1);
+    add("Fool's Mate is mainly a lesson about:", ["Endgames","King safety in the opening","Rook lifts","En passant"], 1);
+  } else if(/scholar/.test(T)){
+    add("Scholar's Mate targets the weak square:", ["a1","f7 (or f2)","h8","c3"], 1);
+    add("Scholar's Mate is often delivered in about:", ["20 moves","4 moves","50 moves","1 move"], 1);
+    add("Which pieces often work together in Scholar's Mate?", ["Two Rooks","Queen and Bishop","Two Knights","King and Pawn"], 1);
+    add("The best early defence idea against Scholar's Mate is:", ["Ignore the attack","Defend f7 and develop","Give away the Queen","Castle on move 1"], 1);
+    add("Scholar's Mate teaches you to:", ["Watch weak squares near the King","Only move pawns","Never develop the Bishop","Resign early"], 0);
+  } else if(/castl/.test(T)){
+    add("Castling is written as:", ["K-R","0-0 or 0-0-0","Castle!","C"], 1);
+    add("You may castle only if the King and Rook:", ["Have already moved","Have not moved and the path is clear","Are in check","Are on opposite colours"], 1);
+    add("Short castling is:", ["0-0-0","0-0","O-O-O-O","Artificial only"], 1);
+    add("You cannot castle while:", ["It is move 5","Your King is in check","You still have all pawns","The Queen is on the board"], 1);
+    add("Main reasons to castle are:", ["To promote a pawn","King safety and Rook activation","To win material only","To claim a draw"], 1);
+  } else if(/pin/.test(T)){
+    add("A pin means:", ["Capturing two pieces at once","A piece cannot move without exposing a more valuable piece behind it","Checking the King","Promoting"], 1);
+    add("A piece pinned to the King is often:", ["Free to move anywhere","Frozen or very limited","Always a Queen","Illegal"], 1);
+    add("Pins usually work along:", ["L-shapes only","Lines (files, ranks, diagonals)","Only ranks 1 and 8","Knight jumps"], 1);
+    add("A good reply to a pin can be:", ["Ignore it always","Block, move the valuable piece, or break the pin","Resign","Only capture with the King"], 1);
+    add("Pins are a type of:", ["Opening name","Tactical motif","Time control","Draw claim"], 1);
+  } else if(/fork/.test(T)){
+    add("A fork is when:", ["One piece attacks two or more enemy pieces at once","You castle both ways","You promote two pawns","The game is drawn"], 0);
+    add("Which piece is famous for forking King and Queen?", ["Pawn only","Knight","Rook only","King"], 1);
+    add("A pawn fork attacks:", ["Only backwards","Diagonally forward to two targets","Only on files","Only the King"], 1);
+    add("To avoid forks you should:", ["Leave pieces unprotected and lined up","Keep valuable pieces safe from double attacks","Never develop","Only move the King"], 1);
+    add("Forks are part of:", ["Only endgames","Tactics / double attacks","Only castling rules","Notation only"], 1);
+  } else if(/discovered/.test(T)){
+    add("A discovered check happens when:", ["You castle","Moving one piece reveals a check from a piece behind it","You capture en passant","The King moves twice"], 1);
+    add("Discovered attacks are strong because:", ["They are always illegal","They can create two threats at once","They only use pawns","They force a draw"], 1);
+    add("The piece that moves out of the way is called the:", ["Pinned piece","Masking piece / discovering piece","Only the King","Arbiter"], 1);
+    add("Discovered checks force the opponent to:", ["Ignore the King","Deal with the check immediately","Always capture","Castle"], 1);
+    add("This motif uses the idea of:", ["Opening a line","Closing the board forever","Only Knight jumps","Stalemate"], 0);
+  } else if(/passed pawn|passer/.test(T)){
+    add("A passed pawn has:", ["Enemy pawns blocking its path","No enemy pawns in front or on adjacent files","Must be doubled","Only on the a-file"], 1);
+    add("Passed pawns are dangerous because:", ["They cannot move","They can promote if not stopped","They are illegal","They never need support"], 1);
+    add("To stop a passer you often need:", ["Only the Queen far away","Your King or pieces to block/capture it","To castle","To resign"], 1);
+    add("In the endgame, passed pawns should often be:", ["Ignored","Supported by the King","Deleted from the board","Moved backwards"], 1);
+    add("A protected passed pawn is usually:", ["Weak","A big advantage","Illegal","Worth zero"], 1);
+  } else if(/promot/.test(T)){
+    add("When a pawn reaches the last rank it must:", ["Stay a pawn","Become a King","Promote to Queen, Rook, Bishop or Knight","Disappear"], 2);
+    add("A pawn can never promote to a:", ["Queen","King","Knight","Rook"], 1);
+    add("Usually the strongest promotion choice is:", ["Bishop always","Queen","Two Kings","Nothing"], 1);
+    add("Underpromotion means:", ["Not promoting","Choosing Rook, Bishop or Knight instead of Queen","Only capturing","Castling"], 1);
+    add("Promotion happens:", ["Only in blitz","Instantly when the pawn arrives on the last rank","After 10 moves","Only for White"], 1);
+  } else if(/checkmate|mate/.test(T) && !/stalemate/.test(T)){
+    add("Checkmate means:", ["King is in check but can escape","King is in check and cannot be saved","A draw","King captures the Queen"], 1);
+    add("If the King is checked but can escape, that is:", ["Checkmate","Only a check","Stalemate","Illegal"], 1);
+    add("MIC for stopping check stands for:", ["Move, Interpose, Capture","Mate, Ignore, Castle","Move, Ignore, Capture","Mate, Interpose, Castle"], 0);
+    add("Ladder mate uses:", ["Two Knights","Two Rooks working together","Only pawns","King alone"], 1);
+    add("When checkmate happens the game:", ["Continues for 5 moves","Ends immediately","Is always a draw","Must restart"], 1);
+  } else if(/stalemate/.test(T)){
+    add("Stalemate is a draw when:", ["King is in check with no moves","King is NOT in check, it is your turn, and you have no legal moves","Only by agreement","Only by threefold"], 1);
+    add("If you accidentally stalemate with a big advantage, the result is:", ["You win","Draw","You lose","Illegal"], 1);
+    add("Stalemate is different from checkmate because:", ["The King is not in check","The King is in check","There is no King","Pawns cannot move"], 0);
+    add("In winning endgames you must avoid:", ["Promoting","Stalemating the enemy King","Using your King","Checks"], 1);
+    add("Stalemate teaches:", ["Care when the opponent has no moves","To always resign","Only opening theory","Never to use a Rook"], 0);
+  } else if(/check/.test(T)){
+    add("Check means:", ["The King is safe","The King is under attack","The game is drawn","You must castle"], 1);
+    add("You must respond to check by:", ["Ignoring it","Move, block, or capture (MIC)","Only resigning","Only promoting"], 1);
+    add("Leaving your King in check is:", ["Allowed in blitz","Illegal","Required","A brilliant move"], 1);
+    add("A discovered check is a check that:", ["Appears when another piece moves out of the way","Only uses pawns","Is always mate","Cannot be blocked"], 0);
+    add("The safest habit is:", ["Leave the King in the centre forever","Get out of check immediately","Never move the King","Only check with pawns"], 1);
+  } else if(/pawn movement|pawn wars|pawn/.test(T) && /mov|war|struct|weak/.test(T)){
+    add("Pawns capture by moving:", ["Straight forward","One square diagonally forward","Two squares sideways","Backwards"], 1);
+    add("On its first move a pawn may move:", ["Only 1 square","1 or 2 squares forward","3 squares","Any number"], 1);
+    add("Pawns never move:", ["Forward","Backwards","Diagonally when capturing","To promote"], 1);
+    add("An isolated pawn has:", ["Friendly pawns on both sides","No friendly pawns on adjacent files","Always promoted","Value 9"], 1);
+    add("Doubled pawns are:", ["Two same-colour pawns on the same file","Always passed","Illegal","Worth a Queen"], 0);
+  } else if(/rook/.test(T)){
+    add("How does a Rook move?", ["Only diagonally","Any number of squares vertically or horizontally","In an L-shape","One square any way"], 1);
+    add("Rooks love:", ["Closed diagonals only","Open files and ranks","Only the a-file","Knight outposts"], 1);
+    add("Rooks cannot:", ["Move horizontally","Jump over pieces","Capture","Control open files"], 1);
+    add("Two Rooks can deliver:", ["Only stalemate","Ladder mate","Only Fool's Mate","En passant"], 1);
+    add("The value of a Rook is about:", ["1","3","5","9"], 2);
+  } else if(/bishop/.test(T)){
+    add("How does a Bishop move?", ["Vertically only","Diagonally any number of squares","One square forward","Jumps over pieces"], 1);
+    add("Each Bishop stays on:", ["Both colours","The same colour forever","Only rank 1","Only files a and h"], 1);
+    add("Bishops need:", ["Open diagonals","Only closed files","To jump like Knights","To stay on the back rank"], 0);
+    add("A bad Bishop is often:", ["Very active on open lines","Blocked by its own pawns","Worth 9 points","The same as a Rook"], 1);
+    add("Bishop value is about:", ["1","3","5","9"], 1);
+  } else if(/knight/.test(T)){
+    add("How does a Knight move?", ["In a straight line","In an L-shape (2 then 1)","Only one square","Diagonally only"], 1);
+    add("The Knight is the only piece that can:", ["Castle","Jump over other pieces","Promote","Move any number of squares"], 1);
+    add("Knight value is about:", ["1","3","5","9"], 1);
+    add("Knights are strong in:", ["Wide open boards only","Closed positions and outposts","Only the endgame with no pawns","Never the opening"], 1);
+    add("A Knight fork often attacks:", ["Only pawns","Two pieces at once (e.g. King and Queen)","Only empty squares","The edge only"], 1);
+  } else if(/queen/.test(T)){
+    add("The Queen combines the power of:", ["King and Pawn","Rook and Bishop","Knight and Rook","Two Bishops only"], 1);
+    add("Queen value is about:", ["5","3","9","1"], 2);
+    add("Bringing the Queen out too early can be:", ["Always best","Dangerous if she is chased","Required by the rules","Illegal"], 1);
+    add("The Queen moves:", ["Only one square","Any number of squares on ranks, files and diagonals","Only like a Knight","Only forward"], 1);
+    add("Queen and King can deliver:", ["Only stalemate","Basic checkmates such as the 'kiss of death'","Only Fool's Mate","No mates"], 1);
+  } else if(/value|points|army|trade/.test(T)){
+    add("What is the value of a Queen?", ["5","3","9","1"], 2);
+    add("What is the value of a Rook?", ["5","3","9","1"], 0);
+    add("What is the value of a Knight?", ["5","1","3","9"], 2);
+    add("What is the value of a Pawn?", ["3","1","5","0"], 1);
+    add("Trading a Queen for a Pawn is usually:", ["A good trade","A very bad trade","Forced","Equal"], 1);
+  } else if(/file|rank|line|board|coordinate|square|pattern/.test(T)){
+    add("How many squares are on a chessboard?", ["64","32","100","16"], 0);
+    add("A vertical line of squares is called a:", ["Rank","File","Diagonal","Row of kings"], 1);
+    add("A horizontal line of squares is called a:", ["File","Diagonal","Rank","Castle"], 2);
+    add("An open file has:", ["Two opposing pawns","No pawns on it","Only one King","Only Knights"], 1);
+    add("Square names use:", ["Only numbers","A file letter and a rank number (e.g. e4)","Only piece names","Only colours"], 1);
+  } else if(/etiquette|arbiter|j'adoube|jadoube/.test(T)){
+    add("Before a game, good etiquette includes:", ["Insulting the opponent","Shaking hands","Turning clocks off forever","Hiding pieces"], 1);
+    add("J'adoube means:", ["I resign","I adjust the piece","Check","Draw"], 1);
+    add("An Arbiter is:", ["A type of pawn","The referee / official","Only the Queen","A time control"], 1);
+    add("During the game you should:", ["Talk loudly","Stay mostly silent and focused","Touch all pieces freely","Use a phone engine"], 1);
+    add("If there is a dispute you should:", ["Argue only","Call the Arbiter","Reset without asking","Leave"], 1);
+  } else if(/opening principle|opening/.test(T)){
+    add("A basic opening principle is:", ["Move the same piece many times","Control the centre, develop, castle","Only push wing pawns","Ignore development"], 1);
+    add("Early in the game you should usually:", ["Bring the King to the centre","Develop Knights and Bishops and castle","Sacrifice the Queen","Never move pawns"], 1);
+    add("Connecting the Rooks means:", ["Trading both Rooks","Clearing the back rank so Rooks see each other","Castling illegally","Promoting"], 1);
+    add("Moving a centre pawn helps you:", ["Only lose","Open lines and control the middle","Never develop","Force stalemate"], 1);
+    add("Good opening play avoids:", ["Developing","Moving the same piece over and over for no reason","Castling","Controlling the centre"], 1);
+  } else if(/en passant/.test(T)){
+    add("En passant must be played:", ["Any time later","Immediately on the next move after the double-step","After castling only","Only in the endgame"], 1);
+    add("En passant is a special capture by a:", ["Knight","Pawn","Queen only","King"], 1);
+    add("For en passant your pawn must be on:", ["The 2nd rank","Its 5th rank (White) / 4th rank (Black)","The 8th rank","a1 only"], 1);
+    add("If you skip the chance to take en passant:", ["You can take next turn","You lose the right forever","The game restarts","It becomes checkmate"], 1);
+    add("En passant is:", ["Illegal in school chess","A legal special rule","Only for Rooks","The same as castling"], 1);
+  } else if(/notation|symbol|record|algebraic|scorekeep/.test(T)){
+    add("The letter for Knight in notation is:", ["K","N","Kt only never N","H"], 1);
+    add("A capture is often written with:", ["+","x","#","0-0"], 1);
+    add("Check is often marked with:", ["x","+","=","ep"], 1);
+    add("Kingside castling is written:", ["0-0-0","0-0","K-R","Castle"], 1);
+    add("The symbol ?? usually means:", ["Brilliant move","Blunder","Interesting","Check"], 1);
+  } else if(/endgame|opposition|tempo|square rule|king & pawn|king and pawn/.test(T)){
+    add("Opposition means Kings face each other with:", ["No squares between","One square between them","Three Queens between","Always on rank 1"], 1);
+    add("In the endgame the King should often be:", ["Hidden forever","Active and helpful","Left on a1 only","Removed from the board"], 1);
+    add("The Rule of the Square helps you know if:", ["You can castle","A King can catch a passed pawn","A move is check","You must resign"], 1);
+    add("A tempo is:", ["A type of Bishop","One move / unit of time","A draw claim","A pawn value of 9"], 1);
+    add("King and Pawn vs King is often about:", ["Scholar's Mate","Promotion and opposition","Only Fool's Mate","Castling rights"], 1);
+  } else if(/skewer|decoy|deflect|overload|gambit|material|positional|zugzwang|space|trap/.test(T)){
+    add("A skewer is:", ["The same as a pin","Like a reverse pin — the more valuable piece is attacked first","A type of castle","A pawn move"], 1);
+    add("Zugzwang means:", ["You must move and every move worsens your position","You can skip your turn","Forced checkmate always","Castling"], 0);
+    add("Material advantage means:", ["Only better placement","Being ahead in piece points","Only King safety","More time on the clock only"], 1);
+    add("A gambit is:", ["Always a blunder","An early pawn sacrifice for activity or attack","Only played by Black","Illegal"], 1);
+    add("Deflection means forcing a defender to:", ["Promote","Leave an important duty / square","Castle","Take en passant"], 1);
+  } else if(/centre|center|primary|secondary/.test(T)){
+    add("The primary centre squares are:", ["a1, h1, a8, h8","e4, e5, d4, d5","c3, f3, c6, f6","b2, g2"], 1);
+    add("Controlling the centre helps your pieces:", ["Do nothing","Move more freely and attack both sides","Only stay on the back rank","Never develop"], 1);
+    add("A pawn on e4 or d4 is often worth attention because it:", ["Is always illegal","Fights for the centre","Cannot be captured","Is a Rook"], 1);
+    add("Secondary centre squares are:", ["Only a1 and h8","The squares around the four central squares","Only the edge","Only rank 8"], 1);
+    add("Good opening play usually fights for:", ["Only the corners","The centre","Only the a-file","Only promotions"], 1);
+  } else if(/fide|title|champion|history|world/.test(T)){
+    add("FIDE is the:", ["Name of a pawn move","International Chess Federation","Only Nigerian chess club","A time control"], 1);
+    add("The first official World Champion was:", ["Bobby Fischer","Wilhelm Steinitz","Magnus Carlsen","Garry Kasparov"], 1);
+    add("GM stands for:", ["Good Move only","Grandmaster","Game Master clock","Green Medal"], 1);
+    add("A FIDE Master (FM) is a:", ["Beginner title only","Serious titled player below IM/GM","Type of Rook","Draw claim"], 1);
+    add("World Champions are important because they:", ["Never played chess","Show the history and growth of top-level chess","Only play online blitz","Refuse titles"], 1);
+  } else if(/long-range|long range|good and bad|activity|active|passive/.test(T)){
+    add("Long-ranged pieces include:", ["Knight and Pawn","Rook, Bishop and Queen","Only the King","Only Pawns"], 1);
+    add("A good piece is one that:", ["Is trapped behind pawns","Controls many useful squares","Never moves","Is always the King"], 1);
+    add("A passive piece is often:", ["Controlling the centre","Stuck defending or blocked","Worth 9 points always","The same as a passed pawn"], 1);
+    add("To improve a bad Bishop you may:", ["Leave it forever","Open diagonals or trade it","Delete it","Castle with it"], 1);
+    add("Piece activity means:", ["How many points you have only","How usefully your pieces are placed","Only the clock","Only the opening name"], 1);
+  } else if(/draw|threefold|perpetual|insufficient/.test(T)){
+    add("A draw can happen by:", ["Only checkmate","Agreement, stalemate, threefold, insufficient material, perpetual","Only resignation","Only on move 1"], 1);
+    add("Insufficient material example:", ["King and Queen vs King","King vs King","King and Rook vs King","Two Queens vs King"], 1);
+    add("On the scoresheet a draw is often:", ["1-0","1/2-1/2","0-1","+"], 1);
+    add("Perpetual check is a way to:", ["Always win","Force a draw by endless checks","Castle","Promote"], 1);
+    add("Threefold repetition means:", ["Three captures","The same position appears three times","Three castles","Three promotions"], 1);
+  } else if(/clock|time control|blitz|rapid|classical/.test(T)){
+    add("Blitz games are typically:", ["30+ minutes","About 3 to 5 minutes per player","Only correspondence","Without a clock"], 1);
+    add("Classical chess is usually:", ["Under 1 minute","Longer games (e.g. 30+ minutes) with careful play","Only mate in 1 puzzles","Illegal in schools"], 1);
+    add("You should press the clock:", ["With the opposite hand always","With the same hand that moved the piece","With your foot","Never"], 1);
+    add("If your time runs out and the opponent can still mate:", ["You win","You usually lose on time","It is always a draw","Nothing happens"], 1);
+    add("Rapid is generally:", ["Slower than classical always","Between blitz and classical speeds","Only for computers","Without scoresheets ever"], 1);
+  } else if(/revision|review|assessment|finale|practice|tournament|play and record|practical/.test(T)){
+    add("In revision weeks you should mainly:", ["Forget old ideas","Practise the key skills from earlier weeks","Only learn new openings","Stop playing"], 1);
+    add("Recording moves helps you:", ["Play illegal moves","Review games and learn from mistakes","Hide the King","Skip castling"], 1);
+    add("Fair play means:", ["Using a phone engine","Using only your own mind","Asking a parent for every move","Copying an app"], 1);
+    add("A good tournament habit is:", ["Talking during every move","Shake hands, stay calm, follow the clock","Touch pieces randomly","Leave without finishing"], 1);
+    add("When you finish the week's tasks you should:", ["Leave them incomplete","Mark them done and review mistakes","Delete your account","Only play blitz"], 1);
+  } else {
+    // Generic but still grade-banded fallback tied to lesson text words
+    add("The most important piece to keep safe is the:", ["Queen","King","Rook","Pawn"], 1);
+    add("Chess is played by how many players?", ["1","2","4","8"], 1);
+    add("A legal move must:", ["Always capture","Follow the rules for that piece","Jump any way you like","Ignore check"], 1);
+    add("Developing pieces means:", ["Leaving them on the back rank","Bringing them into useful squares early","Deleting them","Only moving pawns forever"], 1);
+    add("The goal of the game is usually to:", ["Capture all pawns only","Checkmate the opponent's King","Hide the King forever","Never castle"], 1);
+  }
+
+  // Ensure exactly 5
+  while(packs.length < 5){
+    add("True or false style focus: always protect your King.", ["Always ignore the King","King safety matters every game","Only endgames matter","Castling is illegal"], 1);
+  }
+  return packs.slice(0, 5);
 }
 
 function generatePuzzles(grade, term, week) {
@@ -1014,7 +1152,7 @@ function renderWeeks(){
   list.innerHTML = weeks.map(w=>{
     const key = `${me.grade}_${currentTerm}_${w.w}`;
     const prog = me.progress[key] || {};
-    const done = prog.mcqDone && prog.puzDone && prog.aiDone;
+    const done = !!(prog.mcqDone && prog.puzDone && prog.aiDone);
     const oKey = me.grade + '_' + currentTerm + '_' + w.w;
     const forcedOpen = window._weekOverrides && window._weekOverrides[oKey]==='open';
     const forcedClosed = window._weekOverrides && window._weekOverrides[oKey]==='closed';
@@ -1028,7 +1166,7 @@ function renderWeeks(){
           <div class="text-[11px] text-slate-400 mt-0.5">AI Elo ${elo}</div>
         </div>
         <div class="text-right">
-          ${done?'<span class="badge badge-green">Done</span>':(locked?'<span class="badge badge-blue">Locked</span>':'<span class="badge badge-gold">Open</span>')}
+          ${done?'<span class="badge badge-green">✅ Done</span>':(locked?'<span class="badge badge-blue">Locked</span>':'<span class="badge badge-gold">Open</span>')}
         </div>
       </div>
     </div>`;
@@ -1098,8 +1236,18 @@ function openWeek(w){
   }
   const key = `${me.grade}_${currentTerm}_${w}`;
   const prog = me.progress[key] || {};
-  el("mcq-status").textContent = prog.mcqDone ? `Score ${prog.mcqScore}/5` : "Not started";
-  el("puzzle-status").textContent = prog.puzDone ? `Score ${prog.puzScore}/5` : "Not started";
+  el("mcq-status").textContent = prog.mcqDone ? ("Score " + (prog.mcqScore||0) + "/5") : "Required · not done";
+  el("puzzle-status").textContent = prog.puzDone ? ("Score " + (prog.puzScore||0) + "/5") : "Required · not done";
+  var tm = el("tick-mcq"), tp = el("tick-puz"), ta = el("tick-ai");
+  if(tm) tm.textContent = prog.mcqDone ? "✅" : "⬜";
+  if(tp) tp.textContent = prog.puzDone ? "✅" : "⬜";
+  if(ta) ta.textContent = prog.aiDone ? "✅" : "⬜";
+  var ticks = el("task-ticks");
+  if(ticks){
+    var all = prog.mcqDone && prog.puzDone && prog.aiDone;
+    ticks.innerHTML = (prog.mcqDone?"✅":"⬜")+" Quiz &nbsp; "+(prog.puzDone?"✅":"⬜")+" Puzzles &nbsp; "+(prog.aiDone?"✅":"⬜")+" vs AI"+
+      (all ? "<div class=\"text-emerald-400 font-bold mt-1\">All tasks complete for this week</div>" : "<div class=\"text-amber-400/90 mt-1\">Finish all three tasks</div>");
+  }
   el("ai-elo").textContent = eloFor(me.grade, currentTerm, w);
   el("ai-status").innerHTML = `Elo <span id="ai-elo">${eloFor(me.grade,currentTerm,w)}</span> · Spot mistakes after`;
   if(prog.mcqDone || prog.puzDone || prog.aiDone){
@@ -1119,7 +1267,7 @@ function backToWeek(){
 /* ============ MCQ ============ */
 function startMCQ(){
   if(!currentWeekData) return;
-  mcqList = generateMCQs(me.grade, currentTerm, currentWeekData.w, currentWeekData.topic);
+  mcqList = generateMCQs(me.grade, currentTerm, currentWeekData.w, currentWeekData.topic || "");
   mcqIndex = 0; mcqScore = 0; mcqAnswers = [];
   hideAll();
   el("screen-mcq").classList.remove("hidden");
@@ -1180,32 +1328,55 @@ async function startPuzzles(){
 }
 function renderPuzzle(){
   const p = puzList[puzIndex];
-  el("puz-progress").textContent = `Puzzle ${puzIndex+1} / ${puzList.length}`;
+  el("puz-progress").textContent = "Puzzle " + (puzIndex+1) + " / " + puzList.length;
   el("puz-score").textContent = puzScore + " correct";
   el("puz-prompt").textContent = p.goal;
-  el("puz-status").textContent = "Your turn — make the move";
+  el("puz-status").textContent = "Tap a piece, then tap the destination square";
+  el("puz-status").style.color = "#fbbf24";
   el("puz-next").classList.add("hidden");
   el("puz-finish").classList.add("hidden");
   puzSolved = false;
+  window._puzSrc = null;
   puzGame = new Chess(p.fen);
   if(puzBoard) try{ puzBoard.destroy(); }catch(e){}
   puzBoard = ChessBoard("puz-board", {
     position: p.fen,
-    draggable: true,
-    pieceTheme,
-    onDragStart: (source, piece) => {
-      if(puzSolved) return false;
-      if(puzGame.game_over()) return false;
-      if((puzGame.turn()==="w" && piece.search(/^b/)!==-1) || (puzGame.turn()==="b" && piece.search(/^w/)!==-1)) return false;
-      return true;
-    },
-    onDrop: (source, target) => {
-      const move = puzGame.move({from:source, to:target, promotion:"q"});
-      if(move === null) return "snapback";
-      checkPuzzleSolution(move);
-    },
-    onSnapEnd: () => { puzBoard.position(puzGame.fen()); }
+    draggable: false,
+    orientation: puzGame.turn() === "b" ? "black" : "white",
+    pieceTheme: pieceTheme
   });
+  setTimeout(function(){
+    $("#puz-board").off("click").on("click", "[class*='square-']", function(){
+      puzSquareClick($(this).attr("data-square"));
+    });
+  }, 50);
+}
+function puzSquareClick(sq){
+  if(puzSolved || !puzGame) return;
+  if(!window._puzSrc){
+    var piece = puzGame.get(sq);
+    if(piece && piece.color === puzGame.turn()){
+      window._puzSrc = sq;
+      $(".square-"+sq).addClass("highlight-select");
+      puzGame.moves({square:sq, verbose:true}).forEach(function(m){
+        $(".square-"+m.to).addClass("highlight-legal");
+      });
+    }
+    return;
+  }
+  var from = window._puzSrc;
+  $(".highlight-select, .highlight-legal").removeClass("highlight-select highlight-legal");
+  window._puzSrc = null;
+  if(from === sq) return;
+  var move = puzGame.move({from:from, to:sq, promotion:"q"});
+  if(move === null){
+    el("puz-status").textContent = "Illegal move — try a different square";
+    el("puz-status").style.color = "#f87171";
+    speak("That move is not legal. Try again.");
+    return;
+  }
+  if(puzBoard) puzBoard.position(puzGame.fen());
+  checkPuzzleSolution(move);
 }
 function checkPuzzleSolution(move){
   const p = puzList[puzIndex];
@@ -1331,10 +1502,14 @@ function onSquareClick(sq){
     }
     return;
   }
-  const mv = game.move({from:srcSq, to:sq, promotion:"q"});
+  const mv=game.move({from:srcSq,to:sq,promotion:"q"});
   $(".highlight-select, .highlight-legal").removeClass("highlight-select highlight-legal");
-  srcSq = null;
-  if(!mv) return;
+  const fromSq = srcSq;
+  srcSq=null;
+  if(!mv){
+    teachIllegalMove(fromSq, sq);
+    return;
+  }
   board.position(game.fen());
   el("status").textContent = "Bot is thinking…";
   if(game.game_over()){ finishAIGame(); return; }
@@ -1433,8 +1608,11 @@ async function endAIGame(points, reason){
   maybeWeekComplete();
   hideAll();
   el("screen-result").classList.remove("hidden");
+  var wb = el("win-banner");
+  if(wb) wb.classList.toggle("hidden", points!==1);
   el("result-emoji").textContent = points===1 ? "🏆" : (points===0.5 ? "🤝" : "😔");
   el("result-title").textContent = points===1 ? "You won!" : (points===0.5 ? "Draw" : "Defeat");
+  if(points===1){ speak("Congratulations! You won the game. Outstanding work."); }
   el("result-sub").textContent = reason;
   el("result-notes").innerHTML = notes.map(n=>`<p>• ${n}</p>`).join("");
   speak(points===1 ? "Congratulations! You won the game." : (points===0.5 ? "The game is a draw." : "You lost this time. Study the notes and try again."));
@@ -2160,9 +2338,36 @@ function startAIWithElo(elo){
 }
 function startAIGameFromTools(){ openToolAILevels(); }
 
+
+function teachIllegalMove(from, to){
+  if(!game) return;
+  var msg = "That move is not allowed. ";
+  var piece = game.get(from);
+  if(!piece){ msg = "There is no piece on that square to move."; }
+  else {
+    var t = piece.type;
+    if(t==='p') msg += "Pawns move forward, and capture diagonally — never backwards.";
+    else if(t==='n') msg += "Knights move in an L-shape: two steps then one to the side.";
+    else if(t==='b') msg += "Bishops move only on diagonals and cannot jump over pieces.";
+    else if(t==='r') msg += "Rooks move in straight lines on ranks and files, and cannot jump.";
+    else if(t==='q') msg += "The Queen moves like a Rook or Bishop, but the path must be clear.";
+    else if(t==='k') msg += "The King moves only one square — and cannot move into check.";
+    if(game.in_check()) msg += " Your King is in check — you must deal with the check first.";
+  }
+  el("status").textContent = msg;
+  el("status").style.color = "#fca5a5";
+  speak(msg);
+  toast("Illegal move — listen to Mr Dotun");
+}
+
+function openClassFromApp(){
+  window.open("class.html", "_blank");
+}
+
 /* ============ BOOT ============ */
 speechSynth.onvoiceschanged = ()=>{};
 showWelcome();
 </script>
+<p style="text-align:center;font-size:10px;color:#64748b;padding:8px">Web development · <strong style="color:#94a3b8">DotDev</strong></p>
 </body>
 </html>
