@@ -118,7 +118,7 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:#e2e8
 
 <div id="classroom" class="hidden pt-20 pb-24 px-3 max-w-6xl mx-auto">
   <div id="stay-tip" class="mb-3 px-3 py-2 rounded-xl text-[11px] font-bold text-center" style="background:rgba(16,185,129,.15);border:1px solid rgba(52,211,153,.35);color:#6ee7b7">
-    Board + tools stay on this page. Use “Start audio here” below — no need to leave the classroom.
+    Board + tools stay on this page. Free Jitsi audio is limited to about 95 minutes per meeting — restart the call if a lesson runs longer.
   </div>
   <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
     <div class="flex items-center gap-2 flex-wrap">
@@ -209,9 +209,20 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:#e2e8
       <div class="panel p-3">
         <div class="flex justify-between items-center mb-2">
           <span class="text-[10px] font-black uppercase tracking-widest text-slate-500">Moves · PGN</span>
-          <button class="tool" onclick="copyPgn()">Copy PGN</button>
+          <div class="flex gap-1">
+            <button class="tool" onclick="copyPgn()">Copy</button>
+            <button class="tool" onclick="togglePgnLoader()">Load</button>
+          </div>
         </div>
         <div id="move-list" class="text-xs font-mono text-slate-400 max-h-28 overflow-y-auto">—</div>
+        <div id="pgn-loader" class="hidden mt-2">
+          <textarea id="pgn-input" rows="4" placeholder="Paste PGN here…&#10;[Event &quot;Lesson&quot;]&#10;1. e4 e5 2. Nf3 …" class="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none font-mono" style="resize:vertical"></textarea>
+          <div class="flex gap-2 mt-2">
+            <button class="btn-gold" style="padding:10px;font-size:11px" onclick="loadPgnFromBox()">Load on board</button>
+            <button class="btn-ghost" style="padding:10px;font-size:11px;width:auto" onclick="togglePgnLoader()">Cancel</button>
+          </div>
+          <p class="text-[10px] text-slate-500 mt-1">Works with standard PGN (moves like 1. e4 e5). Invalid lines are skipped when possible.</p>
+        </div>
         <div id="status" class="text-sm font-bold text-amber-400 mt-2">Teach mode</div>
       </div>
 
@@ -803,6 +814,78 @@ function copyPgn(){
   if(!p){ alert('No moves in PGN yet'); return; }
   if(navigator.clipboard) navigator.clipboard.writeText(p).then(function(){ alert('PGN copied'); });
   else prompt('PGN', p);
+}
+function togglePgnLoader(){
+  var el=document.getElementById('pgn-loader');
+  if(!el) return;
+  el.classList.toggle('hidden');
+  if(!el.classList.contains('hidden')){
+    var box=document.getElementById('pgn-input');
+    if(box) box.focus();
+  }
+}
+function loadPgnFromBox(){
+  var box=document.getElementById('pgn-input');
+  if(!box) return;
+  var text=(box.value||'').trim();
+  if(!text){ alert('Paste a PGN first'); return; }
+  loadPgnText(text);
+}
+/** Load PGN onto the shared board and sync to class */
+function loadPgnText(text){
+  if(!text) return;
+  // Prefer full load_pgn; fall back to stripping headers / replaying SANs
+  var g = new Chess();
+  var ok = false;
+  try {
+    ok = g.load_pgn(text, { sloppy: true });
+  } catch (e) { ok = false; }
+  if(!ok){
+    try {
+      // Strip tags and comments, keep move text
+      var clean = text.replace(/\[[^\]]*\]/g, ' ')
+        .replace(/\{[^}]*\}/g, ' ')
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/\d+\.\.\./g, ' ')
+        .replace(/\d+\./g, ' ')
+        .replace(/[!?+#]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      g = new Chess();
+      var parts = clean.split(' ').filter(Boolean);
+      ok = true;
+      for(var i=0;i<parts.length;i++){
+        var mv = g.move(parts[i], { sloppy: true });
+        if(!mv){ ok = false; break; }
+      }
+    } catch (e2) { ok = false; }
+  }
+  if(!ok || !g){
+    alert('Could not read that PGN. Check the moves (e.g. 1. e4 e5 2. Nf3 …)');
+    setStatus('PGN load failed');
+    return;
+  }
+  captureHistory();
+  game = g;
+  mode = 'teach';
+  document.getElementById('btn-teach').classList.add('on');
+  document.getElementById('btn-legal').classList.remove('on');
+  document.getElementById('btn-setup').classList.remove('on');
+  marks = {green:[], red:[], arrows:[]};
+  if(board){
+    board.position(game.fen(), false);
+  } else {
+    initBoard();
+  }
+  sourceSq = null;
+  clearSelectHl();
+  redrawMarks();
+  updateMoveUI();
+  pushState();
+  var n = game.history().length;
+  setStatus('PGN loaded · ' + n + ' half-moves · synced to class');
+  var loader=document.getElementById('pgn-loader');
+  if(loader) loader.classList.add('hidden');
 }
 
 function listenChat(){
