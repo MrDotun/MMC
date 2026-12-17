@@ -2644,33 +2644,41 @@ const IX_COURSES = {
         speak: "Prophylaxis means stopping your opponent’s idea before they can do it."
       },
       {
-        id: "show-pin-1",
+        id: "show-pin-bg4",
         msg: "Black wants to pin our knight to the queen. Watch the bishop go to g4…",
         auto: [{from:"c8",to:"g4"}],
-        afterMsg: "The bishop on g4 pins our knight on f3 to the queen on d1.<br><br>If we move the knight away, something bad happens. Watch…",
-        choices: [{label:"Show the threat →", action:"next", class:"btn-emerald"}],
+        afterMsg: "The bishop on g4 now pins our knight on f3 against the queen on d1.<br><br>The knight cannot move freely without exposing the queen.",
+        choices: [{label:"What if the knight moves? →", action:"next", class:"btn-emerald"}],
         speak: "Black pins our knight with the bishop on g4."
       },
       {
-        id: "show-pin-2",
-        msg: "If White moves the knight away…",
-        auto: [{from:"f3",to:"h4"}],
-        afterMsg: "…the bishop can capture the queen!",
+        id: "show-pin-knight",
+        msg: "If White moves the knight away (for example to g5)…",
+        auto: [{from:"f3",to:"g5"}],
+        afterMsg: "…the pin is released and the bishop can take the queen!",
         choices: [{label:"See the capture →", action:"next", class:"btn-emerald"}],
         speak: "If the knight moves, the bishop can take the queen."
       },
       {
-        id: "show-pin-3",
-        msg: "Watch the capture…",
+        id: "show-pin-capture",
+        msg: "Watch…",
         auto: [{from:"g4",to:"d1"}],
-        afterMsg: "The queen is gone! That is why a pin is dangerous.<br><br>We must stop this idea <em>before</em> Black plays …Bg4.<br><br><strong>Find the move that prevents the pin.</strong>",
+        afterMsg: "The queen is gone! That is why a pin is dangerous.<br><br>We must stop this idea <em>before</em> Black plays …Bg4.",
+        choices: [{label:"Now stop the pin yourself →", action:"restoreAndAsk", class:"btn-emerald"}],
+        speak: "The queen is captured. That is why pins are dangerous."
+      },
+      {
+        id: "ask-h3",
+        msg: "The board is back to the starting position.<br><br>Black still wants to play …Bg4 and pin our knight.<br><br><strong>Find the move that prevents the pin.</strong>",
+        setup: "fen",
+        fen: "r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQ1RK1 w - - 0 6",
         wait: "move",
         expect: ["h2h3"],
         softWrong: {
           "a2a3": "That stops a different idea. The real danger is the pin on f3.",
           "c2c3": "Useful later, but right now stop the pin on our knight.",
           "b1d2": "Developing is good, but the pin is more urgent.",
-          "f3h4": "Moving the knight away makes the pin even worse!"
+          "f3g5": "Moving the knight away makes the pin even worse!"
         },
         hint: "Look at the pawn on h2. One small step forward can stop the pin.",
         speak: "Find the move that stops the pin before it happens."
@@ -2695,7 +2703,6 @@ const IX_COURSES = {
         id: "tempo-intro",
         msg: "<strong>Tempo</strong> means a free turn.<br><br>When you develop a piece <em>and</em> attack something at the same time, you force your opponent to answer. You gain a free move!",
         setup: "fen",
-        // Position matching the attached board: open d-file, Black queen on d8, White rook still on a1 so Rd1 develops + attacks queen
         fen: "3q2k1/pp3ppp/1np5/8/4P3/7P/PPP2PP1/R1B1R1K1 w - - 0 1",
         choices: [{label:"Find the tempo move →", action:"next", class:"btn-emerald"}],
         speak: "Tempo means a free turn. Develop and attack at the same time."
@@ -2723,7 +2730,6 @@ const IX_COURSES = {
         id: "bg5-setup",
         msg: "Our bishop on c1 is still sleeping. What’s the best way to develop it with tempo?",
         setup: "fen",
-        // Position where Bg5 attacks the rook on d8 (or pins)
         fen: "3r2k1/pp3ppp/1np5/8/4P3/7P/PPP2PP1/R1B1R1K1 w - - 0 1",
         wait: "move",
         expect: ["c1g5"],
@@ -2883,7 +2889,7 @@ function runIxStep(){
       await new Promise(r => setTimeout(r, 500));
       for(const m of step.auto){
         await ixAnimateMove(m.from, m.to);
-        await new Promise(r => setTimeout(r, 400));
+        await new Promise(r => setTimeout(r, 450));
       }
       if(step.afterMsg) el("ix-message").innerHTML = step.afterMsg;
       if(step.speak) speak(step.speak);
@@ -2897,7 +2903,6 @@ function runIxStep(){
 }
 
 function finishIxStepSetup(step){
-  // NEVER highlight target squares when asking a discovery question
   if(step.choices){
     step.choices.forEach(function(c){
       const btn = document.createElement("button");
@@ -2908,7 +2913,6 @@ function finishIxStepSetup(step){
       el("ix-choices").appendChild(btn);
     });
   }
-  // Always offer a Castle button when O-O is expected
   if(step.wait === "move" && step.expect && (step.expect.indexOf("O-O") !== -1 || step.expect.indexOf("e1g1") !== -1)){
     const cbtn = document.createElement("button");
     cbtn.type = "button";
@@ -2940,7 +2944,7 @@ function ixAnimateMove(from, to){
     } catch(e){}
     if(mv && ixBoard){
       ixBoard.position(ixGame.fen(), true);
-      setTimeout(resolve, 600);
+      setTimeout(resolve, 650);
     } else {
       if(ixBoard) ixBoard.position(ixGame.fen(), false);
       setTimeout(resolve, 300);
@@ -2988,7 +2992,6 @@ function ixSquareClick(sq){
   const step = IX_COURSES[ixLevel].steps[ixStep];
   const uci = from + sq;
 
-  // Castling by clicking king → g1
   if(from === "e1" && (sq === "g1" || sq === "c1")){
     const castleSan = sq === "g1" ? "O-O" : "O-O-O";
     if(ixWaiting.indexOf("O-O") !== -1 || ixWaiting.indexOf("e1g1") !== -1 || ixWaiting.indexOf(castleSan) !== -1){
@@ -3026,7 +3029,6 @@ function ixSquareClick(sq){
     return;
   }
 
-  // Wrong → snap back
   ixGame.undo();
   if(ixBoard) ixBoard.position(ixGame.fen(), false);
   ixMisses++;
@@ -3054,6 +3056,11 @@ function handleIxAction(action, arg){
   else if(action === "goLevel"){ startInteractiveCourse(arg); }
   else if(action === "restartLevel"){ startInteractiveCourse(ixLevel); }
   else if(action === "exitInteractive"){ exitInteractive(); }
+  else if(action === "restoreAndAsk"){
+    // After showing the pin threat, restore the clean position and ask for h3
+    ixStep++; // move to ask-h3 step
+    runIxStep();
+  }
 }
 
 function showIxFeedback(text, type){
