@@ -438,6 +438,11 @@ td{padding:8px 5px;border-bottom:1px solid rgba(255,255,255,.05)}
         <div class="font-black text-sm">Puzzle Rush</div>
         <div class="text-[10px] text-slate-500">5 min mate race</div>
       </button>
+      <button type="button" class="card text-center" onclick="startInteractiveCourse(1)">
+        <div class="text-2xl mb-1">🎬</div>
+        <div class="font-black text-sm">Interactive Course</div>
+        <div class="text-[10px] text-slate-500">Level 1 · Opening</div>
+      </button>
     </div>
     <div id="tool-panel" class="card" style="display:none">
       <div class="flex justify-between items-center mb-2">
@@ -446,6 +451,28 @@ td{padding:8px 5px;border-bottom:1px solid rgba(255,255,255,.05)}
       </div>
       <div id="tool-body"></div>
     </div>
+  </div>
+</div>
+
+<!-- ===== INTERACTIVE COURSE (Level 1 Opening + future levels) ===== -->
+<div id="screen-interactive" class="screen hidden">
+  <div class="px-3 pt-3 pb-2 sticky top-0 z-30" style="background:rgba(11,18,32,.97);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.06)">
+    <div class="flex items-center justify-between gap-2">
+      <button type="button" class="btn-soft text-[11px]" onclick="exitInteractive()"><i class="fas fa-arrow-left"></i> Exit</button>
+      <div class="text-[10px] font-black uppercase tracking-widest text-amber-400" id="ix-level-label">Level 1 · The Opening</div>
+      <div class="text-[11px] text-slate-400" id="ix-step-label">Step 1</div>
+    </div>
+  </div>
+  <div class="max-w-md mx-auto px-3 py-2">
+    <div class="panel p-1.5 mb-3" style="border-radius:12px">
+      <div id="ix-board" style="width:100%;max-width:380px;margin:0 auto"></div>
+    </div>
+    <div class="card mb-3">
+      <div class="text-sm text-slate-200 leading-relaxed min-h-[72px]" id="ix-message">Welcome!</div>
+      <div id="ix-feedback" class="mt-2 text-sm font-bold hidden"></div>
+      <div class="flex flex-wrap gap-2 mt-3" id="ix-choices"></div>
+    </div>
+    <div class="text-center text-[11px] text-slate-500" id="ix-hint"></div>
   </div>
 </div>
 
@@ -1157,8 +1184,8 @@ function toast(msg){
 }
 function hideAll(){
   ["screen-welcome","screen-student-login","screen-teacher-login","screen-home","screen-week",
-   "screen-mcq","screen-puzzles","screen-play","screen-result","screen-leader","screen-teacher","screen-tour","screen-liveclass","screen-tools","screen-rush"]
-    .forEach(id => el(id).classList.add("hidden"));
+   "screen-mcq","screen-puzzles","screen-play","screen-result","screen-leader","screen-teacher","screen-tour","screen-liveclass","screen-tools","screen-rush","screen-interactive"]
+    .forEach(id => { const n = el(id); if(n) n.classList.add("hidden"); });
   el("nav-student").classList.add("hidden");
 }
 function showWelcome(){ hideAll(); el("screen-welcome").classList.remove("hidden"); }
@@ -1383,6 +1410,23 @@ function openWeek(w){
     let tip = "📚 Read carefully · then try the quiz & puzzles";
     for(const k in tips){ if(currentWeekData.topic.indexOf(k)>=0 || currentWeekData.lesson.indexOf(k)>=0){ tip = tips[k]; break; } }
     vis.textContent = tip;
+  }
+  // Show Interactive Course button for Opening Principles weeks
+  let ixBtn = el("ix-week-btn");
+  if(!ixBtn){
+    ixBtn = document.createElement("button");
+    ixBtn.id = "ix-week-btn";
+    ixBtn.type = "button";
+    ixBtn.className = "btn-emerald w-full mt-3";
+    ixBtn.onclick = function(){ startInteractiveCourse(1); };
+    const lessonCard = el("week-lesson") && el("week-lesson").parentElement;
+    if(lessonCard) lessonCard.appendChild(ixBtn);
+  }
+  if(/opening principles/i.test(currentWeekData.topic || "")){
+    ixBtn.style.display = "block";
+    ixBtn.innerHTML = "🎬 Interactive Opening Course (Level 1)";
+  } else {
+    ixBtn.style.display = "none";
   }
   const key = `${me.grade}_${currentTerm}_${w}`;
   const prog = me.progress[key] || {};
@@ -2512,6 +2556,430 @@ function teachIllegalMove(from, to){
 function openClassFromApp(){
   window.location.href = "class.html";
 }
+
+/* ============ INTERACTIVE COURSE ENGINE (Levels 1–20 ready) ============ */
+let ixBoard = null, ixGame = null, ixLevel = 1, ixStep = 0, ixSrc = null, ixWaiting = null;
+
+const IX_COURSES = {
+  1: {
+    title: "Level 1 · The Opening",
+    steps: [
+      {
+        id: "start",
+        msg: "Welcome! Today we learn how to start a chess game the right way.<br><br>The best way is to put a pawn in the <strong>centre</strong>. For this course we play <strong>1. e4</strong>.<br><br>Your turn — tap the white pawn on e2, then tap e4!",
+        setup: "start",
+        wait: "move",
+        expect: ["e2e4"],
+        highlight: ["e2","e4"],
+        speak: "Welcome. Move the white pawn from e2 to e4."
+      },
+      {
+        id: "black-e5",
+        msg: "Great job! You took the centre. 🎉<br><br>Now Black answers with <strong>1…e5</strong>.",
+        auto: [{from:"e7",to:"e5"}],
+        afterMsg: "In chess we want to <strong>castle early</strong> so our king is safe.<br><br>There is a special move that does two good things at once:<br>1. Brings out a knight<br>2. Attacks Black’s pawn on e5<br><br>Can you find it? Tap the knight on g1, then choose a square.",
+        wait: "move",
+        expect: ["g1f3","g1e2","g1h3"],
+        highlight: ["g1"],
+        speak: "Great job. Black plays e5. Now develop your knight."
+      },
+      {
+        id: "knight-square",
+        msg: "Now where should this knight go?<br>Choose carefully: <strong>e2</strong>, <strong>h3</strong>, or <strong>f3</strong>?",
+        choices: [
+          {label:"e2", action:"tryKnight", arg:"e2"},
+          {label:"h3", action:"tryKnight", arg:"h3"},
+          {label:"f3", action:"tryKnight", arg:"f3"}
+        ],
+        speak: "Where should the knight go? e2, h3 or f3?"
+      },
+      {
+        id: "explain-nf3",
+        msg: "Perfect! <strong>2. Nf3</strong> is the best move. 🏆<br><br>Look why:<br>• Knight on <strong>h3</strong> controls only <strong>4</strong> squares<br>• Knight on <strong>e2</strong> controls <strong>6</strong> squares<br>• Knight on <strong>f3</strong> controls <strong>7</strong> squares!<br><br>Our pieces must control as many squares as possible. And the knight also attacks the e5 pawn!",
+        highlight: ["g5","e5","d4","h4","g1","h2","e1"],
+        arrows: [["f3","e5"]],
+        choices: [{label:"Got it! Continue →", action:"next", class:"btn-emerald"}],
+        speak: "Perfect. N f 3 controls seven squares and attacks the e5 pawn."
+      },
+      {
+        id: "black-nc6",
+        msg: "Black defends the pawn with <strong>…Nc6</strong>.",
+        auto: [{from:"b8",to:"c6"}],
+        afterMsg: "Black defended the pawn. Now what should we play so we can castle soon?<br><br>Try moving your light-squared bishop (the one on f1)!",
+        wait: "move",
+        expect: ["f1c4","f1b5","f1e2","f1d3","f1a6"],
+        highlight: ["f1"],
+        speak: "Black plays knight to c6. Now develop your bishop."
+      },
+      {
+        id: "bishop-feedback",
+        // handled dynamically
+      },
+      {
+        id: "nf6-branch",
+        msg: "Great progress!<br><br>Sometimes Black plays <strong>…Nf6</strong> instead of …Nc6, attacking our e4 pawn.<br><br>What should we do? We must defend e4 and bring out another piece.",
+        choices: [
+          {label:"Nc3", action:"playNc3", class:"btn-emerald"},
+          {label:"Show me why", action:"explainNc3"}
+        ],
+        speak: "Sometimes Black attacks e4 with Nf6. We defend with Nc3."
+      },
+      {
+        id: "castle",
+        msg: "Black developed the bishop. Now it is time to make our king safe!<br><br>What do we do?",
+        choices: [
+          {label:"Castle (O-O)", action:"doCastle", class:"btn-emerald"},
+          {label:"Something else", action:"hintCastle"}
+        ],
+        highlight: ["e1","g1","h1"],
+        speak: "Now castle to keep the king safe."
+      },
+      {
+        id: "finish",
+        msg: "Wonderful! You castled early. 👑<br><br>Your king is safe and your rook is ready to join the game.<br><br>You are playing like a real chess player! 🏆<br><br>Well done finishing <strong>Level 1: The Opening</strong>.",
+        choices: [
+          {label:"Play again 🔄", action:"restartLevel", class:"btn-gold"},
+          {label:"Back to tools", action:"exitInteractive", class:"btn-soft"}
+        ],
+        speak: "Wonderful! You castled early. You finished Level 1. Well done!"
+      }
+    ]
+  }
+  // Levels 2–20 can be added here later in the same format
+};
+
+function startInteractiveCourse(level){
+  ixLevel = level || 1;
+  ixStep = 0;
+  ixSrc = null;
+  ixWaiting = null;
+  hideAll();
+  el("screen-interactive").classList.remove("hidden");
+  const course = IX_COURSES[ixLevel];
+  if(!course){ toast("Level not ready yet"); return; }
+  el("ix-level-label").textContent = course.title;
+  ixGame = new Chess();
+  if(ixBoard) try{ ixBoard.destroy(); }catch(e){}
+  setTimeout(function(){
+    ixBoard = ChessBoard("ix-board", {
+      position: "start",
+      draggable: false,
+      orientation: "white",
+      pieceTheme: pieceTheme
+    });
+    $("#ix-board").off("click").on("click", "[class*='square-']", function(){
+      ixSquareClick($(this).attr("data-square"));
+    });
+    runIxStep();
+  }, 80);
+}
+
+function exitInteractive(){
+  if(ixBoard) try{ ixBoard.destroy(); }catch(e){}
+  ixBoard = null; ixGame = null;
+  showTools();
+}
+
+function runIxStep(){
+  const course = IX_COURSES[ixLevel];
+  if(!course || ixStep >= course.steps.length) return;
+  const step = course.steps[ixStep];
+  el("ix-step-label").textContent = "Step " + (ixStep + 1);
+  clearIxHighlights();
+  el("ix-feedback").classList.add("hidden");
+  el("ix-choices").innerHTML = "";
+  el("ix-hint").textContent = "";
+
+  if(step.setup === "start"){
+    ixGame.reset();
+    if(ixBoard) ixBoard.position("start");
+  }
+
+  if(step.auto && step.auto.length){
+    el("ix-message").innerHTML = step.msg || "";
+    (async function(){
+      for(const m of step.auto){
+        await ixAnimateMove(m.from, m.to);
+      }
+      if(step.afterMsg) el("ix-message").innerHTML = step.afterMsg;
+      if(step.speak) speak(step.speak);
+      finishIxStepSetup(step);
+    })();
+  } else {
+    el("ix-message").innerHTML = step.msg || "";
+    if(step.speak) speak(step.speak);
+    finishIxStepSetup(step);
+  }
+}
+
+function finishIxStepSetup(step){
+  if(step.highlight) highlightIx(step.highlight, "highlight-select");
+  if(step.arrows){ /* simple visual via message for now */ }
+  if(step.choices){
+    step.choices.forEach(function(c){
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = c.class || "btn-soft";
+      btn.textContent = c.label;
+      btn.onclick = function(){ handleIxAction(c.action, c.arg); };
+      el("ix-choices").appendChild(btn);
+    });
+  }
+  if(step.wait === "move"){
+    ixWaiting = step.expect || [];
+  } else {
+    ixWaiting = null;
+  }
+}
+
+function clearIxHighlights(){
+  $(".highlight-select, .highlight-legal, .highlight-last").removeClass("highlight-select highlight-legal highlight-last");
+}
+
+function highlightIx(squares, cls){
+  squares.forEach(function(sq){ $(".square-"+sq).addClass(cls || "highlight-select"); });
+}
+
+function ixAnimateMove(from, to){
+  return new Promise(function(resolve){
+    const mv = ixGame.move({from:from, to:to, promotion:"q"});
+    if(mv && ixBoard){
+      ixBoard.position(ixGame.fen(), true);
+      setTimeout(resolve, 450);
+    } else resolve();
+  });
+}
+
+function ixSquareClick(sq){
+  if(!ixWaiting || !ixGame) return;
+  if(!ixSrc){
+    const piece = ixGame.get(sq);
+    if(piece && piece.color === "w"){
+      ixSrc = sq;
+      clearIxHighlights();
+      $(".square-"+sq).addClass("highlight-select");
+      ixGame.moves({square:sq, verbose:true}).forEach(function(m){
+        $(".square-"+m.to).addClass("highlight-legal");
+      });
+    }
+    return;
+  }
+  const from = ixSrc;
+  clearIxHighlights();
+  ixSrc = null;
+  if(from === sq) return;
+  const uci = from + sq;
+  const allowed = ixWaiting.some(function(e){ return e === uci || e.startsWith(from); });
+  if(!allowed){
+    showIxFeedback("Try a different move — look at the highlighted squares.", "wrong");
+    return;
+  }
+  const mv = ixGame.move({from:from, to:sq, promotion:"q"});
+  if(!mv){
+    showIxFeedback("That move is not legal. Try again.", "wrong");
+    return;
+  }
+  if(ixBoard) ixBoard.position(ixGame.fen());
+  ixWaiting = null;
+
+  // Special handling for knight choice
+  if(uci === "g1f3"){
+    showIxFeedback("Perfect! 2. Nf3 is the best move! 🏆", "correct");
+    speak("Perfect!");
+    setTimeout(function(){ ixStep = 3; runIxStep(); }, 900); // jump to explain-nf3
+    return;
+  }
+  if(uci === "g1e2" || uci === "g1h3"){
+    ixGame.undo();
+    if(ixBoard) ixBoard.position(ixGame.fen());
+    const msg = uci === "g1h3"
+      ? "The knight on h3 only controls 4 squares. We can do better!"
+      : "The knight on e2 controls 6 squares. Still not the best.";
+    showIxFeedback(msg, "wrong");
+    speak(msg);
+    setTimeout(function(){ ixStep = 2; runIxStep(); }, 1600);
+    return;
+  }
+
+  // Bishop moves
+  if(from === "f1"){
+    handleIxBishop(sq, mv);
+    return;
+  }
+
+  // Default: advance
+  showIxFeedback("Good!", "correct");
+  setTimeout(function(){ ixStep++; runIxStep(); }, 800);
+}
+
+function handleIxBishop(to, mv){
+  if(to === "c4"){
+    showIxFeedback("Fantastic! This is the Italian Game! 🇮🇹", "correct");
+    speak("Fantastic! The Italian Game. The bishop attacks f7.");
+    highlightIx(["c4","f7"], "highlight-select");
+    setTimeout(function(){
+      el("ix-message").innerHTML = "The bishop puts pressure on the weak <strong>f7</strong> square and helps control the centre. Excellent choice!";
+      el("ix-choices").innerHTML = "";
+      const btn = document.createElement("button");
+      btn.className = "btn-emerald";
+      btn.textContent = "Continue →";
+      btn.onclick = function(){ ixStep = 6; runIxStep(); };
+      el("ix-choices").appendChild(btn);
+    }, 1200);
+  } else if(to === "b5"){
+    showIxFeedback("That’s a good move! This is the Spanish Opening (Ruy Lopez).", "correct");
+    speak("Good move. The Spanish Opening.");
+    setTimeout(function(){
+      el("ix-message").innerHTML = "The Spanish Opening is also excellent. For this course we will continue with the Italian idea as well.";
+      el("ix-choices").innerHTML = "";
+      const b1 = document.createElement("button");
+      b1.className = "btn-soft"; b1.textContent = "Try Bc4";
+      b1.onclick = function(){
+        ixGame.undo();
+        if(ixBoard) ixBoard.position(ixGame.fen());
+        ixGame.move({from:"f1",to:"c4"});
+        if(ixBoard) ixBoard.position(ixGame.fen());
+        handleIxBishop("c4");
+      };
+      const b2 = document.createElement("button");
+      b2.className = "btn-emerald"; b2.textContent = "Continue with Bb5";
+      b2.onclick = function(){ ixStep = 6; runIxStep(); };
+      el("ix-choices").appendChild(b1);
+      el("ix-choices").appendChild(b2);
+    }, 1200);
+  } else if(to === "e2"){
+    showIxFeedback("Good solid move!", "correct");
+    setTimeout(function(){
+      el("ix-message").innerHTML = "Be2 is safe. The Italian (Bc4) or Spanish (Bb5) put more pressure. Shall we try the exciting Italian?";
+      el("ix-choices").innerHTML = "";
+      const b1 = document.createElement("button");
+      b1.className = "btn-soft"; b1.textContent = "Try Bc4";
+      b1.onclick = function(){
+        ixGame.undo();
+        if(ixBoard) ixBoard.position(ixGame.fen());
+        ixGame.move({from:"f1",to:"c4"});
+        if(ixBoard) ixBoard.position(ixGame.fen());
+        handleIxBishop("c4");
+      };
+      const b2 = document.createElement("button");
+      b2.className = "btn-emerald"; b2.textContent = "Continue";
+      b2.onclick = function(){ ixStep = 6; runIxStep(); };
+      el("ix-choices").appendChild(b1);
+      el("ix-choices").appendChild(b2);
+    }, 1200);
+  } else if(to === "a6"){
+    showIxFeedback("Oh no! That square is dangerous. The black pawn on b7 can capture it.", "wrong");
+    speak("That square is dangerous.");
+    setTimeout(async function(){
+      await ixAnimateMove("b7","a6");
+      setTimeout(function(){
+        ixGame.undo(); // undo capture
+        ixGame.undo(); // undo Ba6
+        if(ixBoard) ixBoard.position(ixGame.fen());
+        el("ix-message").innerHTML = "Let’s put the bishop on a better square.";
+        el("ix-choices").innerHTML = "";
+        const btn = document.createElement("button");
+        btn.className = "btn-soft"; btn.textContent = "Try again";
+        btn.onclick = function(){ ixWaiting = ["f1c4","f1b5","f1e2","f1d3","f1a6"]; highlightIx(["f1"],"highlight-select"); };
+        el("ix-choices").appendChild(btn);
+      }, 900);
+    }, 600);
+  } else if(to === "d3"){
+    showIxFeedback("Not the best. This bishop blocks our own d-pawn from moving later.", "wrong");
+    setTimeout(function(){
+      ixGame.undo();
+      if(ixBoard) ixBoard.position(ixGame.fen());
+      el("ix-message").innerHTML = "Try a more active square for the bishop.";
+      el("ix-choices").innerHTML = "";
+      const btn = document.createElement("button");
+      btn.className = "btn-soft"; btn.textContent = "Try again";
+      btn.onclick = function(){ ixWaiting = ["f1c4","f1b5","f1e2","f1d3","f1a6"]; highlightIx(["f1"],"highlight-select"); };
+      el("ix-choices").appendChild(btn);
+    }, 1400);
+  } else {
+    showIxFeedback("Interesting, but let’s focus on the main developing moves (c4, b5 or e2).", "info");
+    ixGame.undo();
+    if(ixBoard) ixBoard.position(ixGame.fen());
+    setTimeout(function(){ ixWaiting = ["f1c4","f1b5","f1e2","f1d3","f1a6"]; highlightIx(["f1"],"highlight-select"); }, 1200);
+  }
+}
+
+function handleIxAction(action, arg){
+  if(action === "next"){ ixStep++; runIxStep(); }
+  else if(action === "tryKnight"){
+    if(arg === "f3"){
+      ixGame.move({from:"g1",to:"f3"});
+      if(ixBoard) ixBoard.position(ixGame.fen());
+      showIxFeedback("Perfect! 2. Nf3 is the best move! 🏆", "correct");
+      speak("Perfect!");
+      setTimeout(function(){ ixStep = 3; runIxStep(); }, 900);
+    } else {
+      const msg = arg === "h3" ? "The knight on h3 only controls 4 squares. We can do better!" : "The knight on e2 controls 6 squares. Still not the best.";
+      showIxFeedback(msg, "wrong");
+      speak(msg);
+    }
+  }
+  else if(action === "playNc3"){
+    // Ensure a sensible position then play Nc3
+    if(!ixGame.get("c3")){
+      ixGame.move({from:"b1",to:"c3"});
+      if(ixBoard) ixBoard.position(ixGame.fen());
+    }
+    showIxFeedback("Yes! 3. Nc3 — both knights are out and the centre is safe.", "correct");
+    speak("Yes. Knight to c3.");
+    setTimeout(function(){
+      // Simulate Be7
+      if(ixGame.get("f8")){
+        ixGame.move({from:"f8",to:"e7"});
+        if(ixBoard) ixBoard.position(ixGame.fen());
+      }
+      setTimeout(function(){ ixStep = 7; runIxStep(); }, 700);
+    }, 1000);
+  }
+  else if(action === "explainNc3"){
+    showIxFeedback("Nc3 develops the other knight and protects e4 at the same time. Perfect!", "info");
+    setTimeout(function(){ handleIxAction("playNc3"); }, 1600);
+  }
+  else if(action === "doCastle"){
+    // Simple kingside castle
+    const ok = ixGame.move("O-O");
+    if(ok){
+      if(ixBoard) ixBoard.position(ixGame.fen());
+      showIxFeedback("Wonderful! You castled early! 👑", "correct");
+      speak("Wonderful! You castled early.");
+      setTimeout(function(){ ixStep = 8; runIxStep(); }, 1100);
+    } else {
+      // Force the pieces if castling rights lost in demo
+      ixGame.load("r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1"); // rough
+      try{ ixGame.move("O-O"); }catch(e){}
+      if(ixBoard) ixBoard.position(ixGame.fen());
+      showIxFeedback("Wonderful! You castled early! 👑", "correct");
+      setTimeout(function(){ ixStep = 8; runIxStep(); }, 900);
+    }
+  }
+  else if(action === "hintCastle"){
+    showIxFeedback("Castling is the best way to keep the king safe and bring the rook into the game!", "info");
+  }
+  else if(action === "restartLevel"){
+    startInteractiveCourse(ixLevel);
+  }
+  else if(action === "exitInteractive"){
+    exitInteractive();
+  }
+}
+
+function showIxFeedback(text, type){
+  const fb = el("ix-feedback");
+  fb.textContent = text;
+  fb.classList.remove("hidden");
+  if(type === "correct"){ fb.style.color = "#6ee7b7"; }
+  else if(type === "wrong"){ fb.style.color = "#fca5a5"; }
+  else { fb.style.color = "#93c5fd"; }
+}
+
+/* Also offer Interactive Course from Opening Principles weeks */
+const _origOpenWeek = typeof openWeek === "function" ? openWeek : null;
+// We patch after definition by adding a helper button when topic matches
 
 /* ============ BOOT ============ */
 speechSynth.onvoiceschanged = ()=>{};
