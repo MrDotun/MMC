@@ -438,10 +438,10 @@ td{padding:8px 5px;border-bottom:1px solid rgba(255,255,255,.05)}
         <div class="font-black text-sm">Puzzle Rush</div>
         <div class="text-[10px] text-slate-500">5 min mate race</div>
       </button>
-      <button type="button" class="card text-center" onclick="startInteractiveCourse(1)">
+      <button type="button" class="card text-center" onclick="showInteractiveLevels()">
         <div class="text-2xl mb-1">🎬</div>
         <div class="font-black text-sm">Interactive Course</div>
-        <div class="text-[10px] text-slate-500">Level 1 · Opening</div>
+        <div class="text-[10px] text-slate-500">Levels 1–3 · Discovery</div>
       </button>
     </div>
     <div id="tool-panel" class="card" style="display:none">
@@ -2557,12 +2557,12 @@ function openClassFromApp(){
   window.location.href = "class.html";
 }
 
-/* ============ INTERACTIVE COURSE ENGINE (Levels 1–20 ready) ============ */
-let ixBoard = null, ixGame = null, ixLevel = 1, ixStep = 0, ixSrc = null, ixWaiting = null;
+/* ============ INTERACTIVE COURSE ENGINE (Discovery model) ============ */
+let ixBoard = null, ixGame = null, ixLevel = 1, ixStep = 0, ixSrc = null, ixWaiting = null, ixMisses = 0;
 
 const IX_COURSES = {
   1: {
-    title: "Level 1 · The Opening",
+    title: "Level 1 · The Opening (Italian)",
     steps: [
       {
         id: "start",
@@ -2570,89 +2570,243 @@ const IX_COURSES = {
         setup: "start",
         wait: "move",
         expect: ["e2e4"],
-        highlight: ["e2","e4"],
+        hint: "Tap the pawn on e2, then the square e4.",
         speak: "Welcome. Move the white pawn from e2 to e4."
       },
       {
         id: "black-e5",
-        msg: "Great job! You took the centre. 🎉<br><br>Now Black answers with <strong>1…e5</strong>.",
+        msg: "Great job! You took the centre. 🎉",
         auto: [{from:"e7",to:"e5"}],
-        afterMsg: "In chess we want to <strong>castle early</strong> so our king is safe.<br><br>There is a special move that does two good things at once:<br>1. Brings out a knight<br>2. Attacks Black’s pawn on e5<br><br>Can you find it? Tap the knight on g1, then choose a square.",
+        afterMsg: "Black answered with <strong>1…e5</strong>.<br><br>Now bring out a knight that does two good things:<br>1. Develops a piece<br>2. Attacks Black’s pawn on e5<br><br>Tap the knight on g1 and find the best square.",
         wait: "move",
-        expect: ["g1f3","g1e2","g1h3"],
-        highlight: ["g1"],
-        speak: "Great job. Black plays e5. Now develop your knight."
-      },
-      {
-        id: "knight-square",
-        msg: "Now where should this knight go?<br>Choose carefully: <strong>e2</strong>, <strong>h3</strong>, or <strong>f3</strong>?",
-        choices: [
-          {label:"e2", action:"tryKnight", arg:"e2"},
-          {label:"h3", action:"tryKnight", arg:"h3"},
-          {label:"f3", action:"tryKnight", arg:"f3"}
-        ],
-        speak: "Where should the knight go? e2, h3 or f3?"
+        expect: ["g1f3"],
+        softWrong: {
+          "g1e2": "The knight on e2 only controls 6 squares. We can do better — try f3!",
+          "g1h3": "The knight on h3 only controls 4 squares. We can do better — try f3!"
+        },
+        hint: "The knight wants to control as many squares as possible and attack e5. The best square is f3.",
+        speak: "Great job. Black plays e5. Now develop your knight to the best square."
       },
       {
         id: "explain-nf3",
-        msg: "Perfect! <strong>2. Nf3</strong> is the best move. 🏆<br><br>Look why:<br>• Knight on <strong>h3</strong> controls only <strong>4</strong> squares<br>• Knight on <strong>e2</strong> controls <strong>6</strong> squares<br>• Knight on <strong>f3</strong> controls <strong>7</strong> squares!<br><br>Our pieces must control as many squares as possible. And the knight also attacks the e5 pawn!",
-        highlight: ["g5","e5","d4","h4","g1","h2","e1"],
-        arrows: [["f3","e5"]],
+        msg: "Perfect! <strong>2. Nf3</strong> is the best move. 🏆<br><br>• Knight on h3 controls only 4 squares<br>• Knight on e2 controls 6 squares<br>• Knight on f3 controls 7 squares and attacks e5!",
         choices: [{label:"Got it! Continue →", action:"next", class:"btn-emerald"}],
-        speak: "Perfect. N f 3 controls seven squares and attacks the e5 pawn."
+        speak: "Perfect. Nf3 controls seven squares and attacks the e5 pawn."
       },
       {
         id: "black-nc6",
         msg: "Black defends the pawn with <strong>…Nc6</strong>.",
         auto: [{from:"b8",to:"c6"}],
-        afterMsg: "Black defended the pawn. Now what should we play so we can castle soon?<br><br>Try moving your light-squared bishop (the one on f1)!",
+        afterMsg: "Black defended the pawn. Now develop your light-squared bishop.<br><br><strong>We prefer the Italian Game</strong> — put the bishop on <strong>c4</strong> so it eyes the weak f7 square.<br><br>Find <strong>Bc4</strong>!",
         wait: "move",
-        expect: ["f1c4","f1b5","f1e2","f1d3","f1a6"],
-        highlight: ["f1"],
-        speak: "Black plays knight to c6. Now develop your bishop."
+        expect: ["f1c4"],
+        softWrong: {
+          "f1e2": "Be2 is a solid move, but we prefer the Italian! Develop the bishop toward the centre — put it on c4.",
+          "f1b5": "That’s the Spanish Opening — also good, but for this course we want the Italian. Develop toward the centre: Bc4.",
+          "f1d3": "Not the best. This bishop blocks our own d-pawn. Develop toward the centre — try c4.",
+          "f1a6": "Dangerous! The black pawn on b7 can capture it. Develop toward the centre — try c4."
+        },
+        hint: "The Italian bishop goes to c4. From there it points straight at the weak f7 pawn near Black’s king.",
+        speak: "Black plays knight to c6. Now find the Italian bishop move — Bc4."
       },
       {
-        id: "bishop-feedback",
-        // handled dynamically
-      },
-      {
-        id: "nf6-branch",
-        msg: "Great progress!<br><br>Sometimes Black plays <strong>…Nf6</strong> instead of …Nc6, attacking our e4 pawn.<br><br>What should we do? We must defend e4 and bring out another piece.",
-        choices: [
-          {label:"Nc3", action:"playNc3", class:"btn-emerald"},
-          {label:"Show me why", action:"explainNc3"}
-        ],
-        speak: "Sometimes Black attacks e4 with Nf6. We defend with Nc3."
-      },
-      {
-        id: "castle",
-        msg: "Black developed the bishop. Now it is time to make our king safe!<br><br>What do we do?",
-        choices: [
-          {label:"Castle (O-O)", action:"doCastle", class:"btn-emerald"},
-          {label:"Something else", action:"hintCastle"}
-        ],
-        highlight: ["e1","g1","h1"],
-        speak: "Now castle to keep the king safe."
+        id: "italian-done",
+        msg: "Fantastic! This is the Italian Game! 🇮🇹<br><br>The bishop puts pressure on the weak <strong>f7</strong> square. Excellent!",
+        auto: [{from:"f8",to:"e7"}],
+        afterMsg: "Black developed the bishop to e7.<br><br>Now make the king safe. Castle kingside!<br><br>You can:<br>• Tap the king on e1, then the square g1<br>• Or press the Castle button below",
+        wait: "move",
+        expect: ["e1g1","O-O"],
+        hint: "Tap the white king, then the square two steps to the right (g1). The rook will jump over automatically.",
+        speak: "Fantastic Italian Game. Now castle to keep the king safe."
       },
       {
         id: "finish",
-        msg: "Wonderful! You castled early. 👑<br><br>Your king is safe and your rook is ready to join the game.<br><br>You are playing like a real chess player! 🏆<br><br>Well done finishing <strong>Level 1: The Opening</strong>.",
+        msg: "Wonderful! You castled early. 👑<br><br>Your king is safe and your rook is ready.<br><br>You finished <strong>Level 1: The Opening</strong>! 🏆",
         choices: [
           {label:"Play again 🔄", action:"restartLevel", class:"btn-gold"},
+          {label:"Level 2 →", action:"goLevel", arg:2, class:"btn-emerald"},
           {label:"Back to tools", action:"exitInteractive", class:"btn-soft"}
         ],
         speak: "Wonderful! You castled early. You finished Level 1. Well done!"
       }
     ]
+  },
+
+  2: {
+    title: "Level 2 · Prophylaxis",
+    steps: [
+      {
+        id: "intro",
+        msg: "<strong>Prophylaxis</strong> means stopping your opponent’s idea <em>before</em> they can do it.<br><br>It’s like putting up a little shield so they can’t pin or attack you.",
+        setup: "fen",
+        fen: "r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQ1RK1 w - - 0 6",
+        choices: [{label:"Show me the danger →", action:"next", class:"btn-emerald"}],
+        speak: "Prophylaxis means stopping your opponent’s idea before they can do it."
+      },
+      {
+        id: "show-pin",
+        msg: "Black wants to pin our knight to the queen with …Bg4. Watch…",
+        auto: [{from:"c8",to:"g4"}],
+        afterMsg: "This is not good for White. The knight on f3 is pinned to the queen.<br><br>We need to stop the bishop from pinning our knight.<br><br><strong>Find the move that prevents the pin.</strong>",
+        wait: "move",
+        expect: ["h2h3"],
+        softWrong: {
+          "a2a3": "That stops a different idea. The real danger is the pin on f3.",
+          "c2c3": "Useful later, but right now stop the pin on our knight.",
+          "b1d2": "Developing is good, but the pin is more urgent."
+        },
+        hint: "Look at the pawn on h2. One small step forward can stop the pin.",
+        speak: "Black wants to pin our knight. Stop the pin."
+      },
+      {
+        id: "h3-done",
+        msg: "Perfect! <strong>h3</strong> stops the pin. 🎉<br><br>That little pawn move is called <strong>prophylaxis</strong> — you stopped Black’s idea before it became a problem.<br><br>Great job!",
+        choices: [
+          {label:"Play again 🔄", action:"restartLevel", class:"btn-gold"},
+          {label:"Level 3 →", action:"goLevel", arg:3, class:"btn-emerald"},
+          {label:"Back to tools", action:"exitInteractive", class:"btn-soft"}
+        ],
+        speak: "Perfect! h3 stops the pin. That is prophylaxis. Great job!"
+      }
+    ]
+  },
+
+  3: {
+    title: "Level 3 · Tempo & Structure",
+    steps: [
+      {
+        id: "tempo-intro",
+        msg: "<strong>Tempo</strong> means a free turn.<br><br>When you develop a piece <em>and</em> attack something at the same time, you force your opponent to answer. You gain a free move!",
+        setup: "fen",
+        fen: "3r2k1/pp3ppp/1np5/8/4P3/7P/PP3PP1/R1B1R1K1 w - - 0 1",
+        choices: [{label:"Let’s find the move →", action:"next", class:"btn-emerald"}],
+        speak: "Tempo means a free turn. Develop and attack at the same time."
+      },
+      {
+        id: "rd1",
+        msg: "We want to develop our pieces while we attack our opponent.<br><br>What’s the best way to do that right now?",
+        wait: "move",
+        expect: ["a1d1"],
+        softWrong: {
+          "e1d1": "The other rook can go there later. Use the rook on a1 — the file is open.",
+          "c1e3": "Developing the bishop is good, but first put a rook on the open file and attack the queen."
+        },
+        hint: "Put a rook on the open d-file. It develops the rook and attacks Black’s queen at the same time!",
+        speak: "Find the move that develops a rook and attacks the queen."
+      },
+      {
+        id: "rd1-done",
+        msg: "Excellent! <strong>Rd1</strong> develops the rook onto the open file and attacks the queen. Black must move the queen — you gained a tempo! 🏆",
+        choices: [{label:"Next idea →", action:"next", class:"btn-emerald"}],
+        speak: "Excellent! Rook to d1 develops and attacks the queen. You gained a tempo."
+      },
+      {
+        id: "bg5-setup",
+        msg: "Our bishop on c1 is still sleeping. What’s the best way to develop it with tempo?",
+        setup: "fen",
+        fen: "r1bqk2r/ppppbppp/2n2n2/4p3/1bB1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 0 6",
+        wait: "move",
+        expect: ["c1g5"],
+        softWrong: {
+          "c1e3": "Safe, but it doesn’t attack anything. We want tempo!",
+          "c1d2": "Blocks the queen a little. Look for a more active square that attacks.",
+          "f1e2": "That develops the other bishop. We asked about the c1 bishop."
+        },
+        hint: "The bishop can go to g5. From there it attacks (or pins). Black must react!",
+        speak: "Develop the sleeping bishop with tempo. Attack something!"
+      },
+      {
+        id: "bg5-done",
+        msg: "Yes! <strong>Bg5</strong> develops the bishop and attacks. Black must think about defending. That is developing with tempo! 🎉",
+        choices: [{label:"Now learn about structure →", action:"next", class:"btn-emerald"}],
+        speak: "Yes! Bishop to g5 develops and attacks. That is tempo."
+      },
+      {
+        id: "structure-intro",
+        msg: "The best players are masters of <strong>pawn structure</strong>.<br><br>Let’s see why doubled pawns can be bad.",
+        setup: "fen",
+        fen: "r1bqk2r/pppp1ppp/2n2n2/2b1p3/1bB1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 4 6",
+        choices: [{label:"Show the capture →", action:"next", class:"btn-emerald"}],
+        speak: "The best players are masters of structure. Watch the doubled pawns."
+      },
+      {
+        id: "bxc3",
+        msg: "Black has just captured your knight (…Bxc3).<br><br>What do you recapture with?",
+        auto: [{from:"b4",to:"c3"}],
+        wait: "move",
+        expect: ["d2c3"],
+        softWrong: {
+          "b2c3": "Capturing with the pawn creates doubled pawns on the c-file. They become weak later. Prefer recapturing with the bishop (or queen)."
+        },
+        hint: "Recapture with a piece if you can. Capturing with the b-pawn creates doubled pawns — two pawns on the same file.",
+        speak: "Black captured your knight. How do you recapture?"
+      },
+      {
+        id: "doubled-explain",
+        msg: "If you capture with the pawn, your structure becomes weak. Let’s see why in the endgame…",
+        setup: "fen",
+        fen: "8/8/1p6/2p5/2k5/2P5/2P1K3/8 w - - 0 1",
+        choices: [{label:"Continue →", action:"next", class:"btn-emerald"}],
+        speak: "If you capture with the pawn your structure becomes weak."
+      },
+      {
+        id: "defend-c3",
+        msg: "Black is about to capture your c3 pawn. How do you defend it?",
+        wait: "move",
+        expect: ["e2d2"],
+        softWrong: {
+          "e2d1": "The king needs to stay closer. Try d2.",
+          "e2f2": "Too far from the pawn.",
+          "e2f3": "Too far from the pawn."
+        },
+        hint: "Bring the king closer to the pawn. The king is the best defender of weak pawns in the endgame.",
+        speak: "How do you defend the weak c3 pawn?"
+      },
+      {
+        id: "b5-attack",
+        msg: "Good. Now Black plays …b5.<br><br>Notice that the c3 pawn is <strong>not</strong> defended by the c2 pawn. These are called <strong>doubled pawns</strong>. They are bad in the endgame and can cost you the game.",
+        auto: [{from:"b6",to:"b5"}],
+        afterMsg: "The king has no choice but to over-work. Unfortunately the king is not always a good defender when it has to do too much.",
+        choices: [{label:"See what happens →", action:"next", class:"btn-emerald"}],
+        speak: "Black plays b5. Doubled pawns are weak."
+      },
+      {
+        id: "final-drop",
+        msg: "Watch…",
+        auto: [{from:"d2",to:"c1"}, {from:"c4",to:"c3"}],
+        afterMsg: "The pawn drops. It was too weak. Now Black will likely win.<br><br>That is why we try to avoid doubled pawns — and why recapturing with a piece is often better than creating them.",
+        choices: [
+          {label:"Play Level 3 again 🔄", action:"restartLevel", class:"btn-gold"},
+          {label:"Back to Level 1", action:"goLevel", arg:1, class:"btn-soft"},
+          {label:"Back to tools", action:"exitInteractive", class:"btn-soft"}
+        ],
+        speak: "The pawn drops. It was too weak. Avoid doubled pawns when you can."
+      }
+    ]
   }
-  // Levels 2–20 can be added here later in the same format
 };
+
+function showInteractiveLevels(){
+  hideAll();
+  el("screen-tools").classList.remove("hidden");
+  const panel = el("tool-panel");
+  panel.style.display = "block";
+  el("tool-title").textContent = "Interactive Course";
+  el("tool-body").innerHTML = `
+    <p class="text-sm text-slate-300 mb-3">Discovery lessons — the child must find the correct move. Wrong moves snap back. Hints appear after two misses.</p>
+    <button type="button" class="btn-emerald w-full mb-2" onclick="startInteractiveCourse(1)">Level 1 · Opening (Italian)</button>
+    <button type="button" class="btn-emerald w-full mb-2" onclick="startInteractiveCourse(2)">Level 2 · Prophylaxis</button>
+    <button type="button" class="btn-emerald w-full mb-2" onclick="startInteractiveCourse(3)">Level 3 · Tempo & Structure</button>
+    <button type="button" class="btn-soft w-full" onclick="closeToolPanel()">Close</button>
+  `;
+}
 
 function startInteractiveCourse(level){
   ixLevel = level || 1;
   ixStep = 0;
   ixSrc = null;
   ixWaiting = null;
+  ixMisses = 0;
   hideAll();
   el("screen-interactive").classList.remove("hidden");
   const course = IX_COURSES[ixLevel];
@@ -2671,7 +2825,7 @@ function startInteractiveCourse(level){
       ixSquareClick($(this).attr("data-square"));
     });
     runIxStep();
-  }, 80);
+  }, 100);
 }
 
 function exitInteractive(){
@@ -2684,22 +2838,32 @@ function runIxStep(){
   const course = IX_COURSES[ixLevel];
   if(!course || ixStep >= course.steps.length) return;
   const step = course.steps[ixStep];
-  el("ix-step-label").textContent = "Step " + (ixStep + 1);
+  el("ix-step-label").textContent = "Step " + (ixStep + 1) + " / " + course.steps.length;
   clearIxHighlights();
   el("ix-feedback").classList.add("hidden");
   el("ix-choices").innerHTML = "";
   el("ix-hint").textContent = "";
+  ixMisses = 0;
+  ixSrc = null;
+  ixWaiting = null;
 
   if(step.setup === "start"){
     ixGame.reset();
-    if(ixBoard) ixBoard.position("start");
+    if(ixBoard) ixBoard.position("start", false);
+  } else if(step.setup === "fen" && step.fen){
+    try {
+      ixGame.load(step.fen);
+      if(ixBoard) ixBoard.position(ixGame.fen(), false);
+    } catch(e){ console.error("FEN load error", e); }
   }
 
   if(step.auto && step.auto.length){
     el("ix-message").innerHTML = step.msg || "";
     (async function(){
+      await new Promise(r => setTimeout(r, 400));
       for(const m of step.auto){
         await ixAnimateMove(m.from, m.to);
+        await new Promise(r => setTimeout(r, 300));
       }
       if(step.afterMsg) el("ix-message").innerHTML = step.afterMsg;
       if(step.speak) speak(step.speak);
@@ -2713,8 +2877,7 @@ function runIxStep(){
 }
 
 function finishIxStepSetup(step){
-  if(step.highlight) highlightIx(step.highlight, "highlight-select");
-  if(step.arrows){ /* simple visual via message for now */ }
+  // NEVER highlight target squares when asking a discovery question
   if(step.choices){
     step.choices.forEach(function(c){
       const btn = document.createElement("button");
@@ -2725,8 +2888,17 @@ function finishIxStepSetup(step){
       el("ix-choices").appendChild(btn);
     });
   }
+  // Always offer a Castle button when O-O is expected
+  if(step.wait === "move" && step.expect && (step.expect.indexOf("O-O") !== -1 || step.expect.indexOf("e1g1") !== -1)){
+    const cbtn = document.createElement("button");
+    cbtn.type = "button";
+    cbtn.className = "btn-gold";
+    cbtn.textContent = "Castle (0-0)";
+    cbtn.onclick = function(){ tryCastle(); };
+    el("ix-choices").appendChild(cbtn);
+  }
   if(step.wait === "move"){
-    ixWaiting = step.expect || [];
+    ixWaiting = step.expect.slice();
   } else {
     ixWaiting = null;
   }
@@ -2737,235 +2909,143 @@ function clearIxHighlights(){
 }
 
 function highlightIx(squares, cls){
+  if(!squares) return;
   squares.forEach(function(sq){ $(".square-"+sq).addClass(cls || "highlight-select"); });
 }
 
 function ixAnimateMove(from, to){
   return new Promise(function(resolve){
-    const mv = ixGame.move({from:from, to:to, promotion:"q"});
+    let mv = null;
+    try {
+      if(from === "O-O" || to === "O-O"){
+        mv = ixGame.move("O-O");
+      } else {
+        mv = ixGame.move({from:from, to:to, promotion:"q"});
+      }
+    } catch(e){}
     if(mv && ixBoard){
       ixBoard.position(ixGame.fen(), true);
-      setTimeout(resolve, 450);
-    } else resolve();
+      setTimeout(resolve, 550);
+    } else {
+      // force visual update even if move failed
+      if(ixBoard) ixBoard.position(ixGame.fen(), false);
+      setTimeout(resolve, 300);
+    }
   });
+}
+
+function tryCastle(){
+  if(!ixWaiting) return;
+  const ok = ixGame.move("O-O");
+  if(ok){
+    if(ixBoard) ixBoard.position(ixGame.fen(), true);
+    ixWaiting = null;
+    showIxFeedback("Wonderful! You castled! 👑", "correct");
+    speak("Wonderful! You castled.");
+    setTimeout(function(){ ixStep++; runIxStep(); }, 1100);
+  } else {
+    showIxFeedback("Castling is not possible right now. Make sure the path is clear.", "wrong");
+  }
 }
 
 function ixSquareClick(sq){
   if(!ixWaiting || !ixGame) return;
+
+  // First click: select a white piece
   if(!ixSrc){
     const piece = ixGame.get(sq);
     if(piece && piece.color === "w"){
       ixSrc = sq;
       clearIxHighlights();
       $(".square-"+sq).addClass("highlight-select");
-      ixGame.moves({square:sq, verbose:true}).forEach(function(m){
-        $(".square-"+m.to).addClass("highlight-legal");
-      });
+      // Show legal-move dots only (never the solution)
+      try {
+        ixGame.moves({square:sq, verbose:true}).forEach(function(m){
+          $(".square-"+m.to).addClass("highlight-legal");
+        });
+      } catch(e){}
     }
     return;
   }
+
   const from = ixSrc;
   clearIxHighlights();
   ixSrc = null;
   if(from === sq) return;
+
+  const step = IX_COURSES[ixLevel].steps[ixStep];
   const uci = from + sq;
-  const allowed = ixWaiting.some(function(e){ return e === uci || e.startsWith(from); });
-  if(!allowed){
-    showIxFeedback("Try a different move — look at the highlighted squares.", "wrong");
-    return;
+
+  // Castling by clicking king → g1 (or c1)
+  if(from === "e1" && (sq === "g1" || sq === "c1")){
+    const castleSan = sq === "g1" ? "O-O" : "O-O-O";
+    if(ixWaiting.indexOf("O-O") !== -1 || ixWaiting.indexOf("e1g1") !== -1 || ixWaiting.indexOf(castleSan) !== -1){
+      const ok = ixGame.move(castleSan);
+      if(ok){
+        if(ixBoard) ixBoard.position(ixGame.fen(), true);
+        ixWaiting = null;
+        showIxFeedback("Wonderful! You castled! 👑", "correct");
+        speak("Wonderful! You castled.");
+        setTimeout(function(){ ixStep++; runIxStep(); }, 1100);
+        return;
+      }
+    }
   }
-  const mv = ixGame.move({from:from, to:sq, promotion:"q"});
+
+  // Try the move
+  let mv = null;
+  try {
+    mv = ixGame.move({from:from, to:sq, promotion:"q"});
+  } catch(e){}
+
   if(!mv){
     showIxFeedback("That move is not legal. Try again.", "wrong");
     return;
   }
-  if(ixBoard) ixBoard.position(ixGame.fen());
-  ixWaiting = null;
 
-  // Special handling for knight choice
-  if(uci === "g1f3"){
-    showIxFeedback("Perfect! 2. Nf3 is the best move! 🏆", "correct");
-    speak("Perfect!");
-    setTimeout(function(){ ixStep = 3; runIxStep(); }, 900); // jump to explain-nf3
-    return;
-  }
-  if(uci === "g1e2" || uci === "g1h3"){
-    ixGame.undo();
-    if(ixBoard) ixBoard.position(ixGame.fen());
-    const msg = uci === "g1h3"
-      ? "The knight on h3 only controls 4 squares. We can do better!"
-      : "The knight on e2 controls 6 squares. Still not the best.";
-    showIxFeedback(msg, "wrong");
-    speak(msg);
-    setTimeout(function(){ ixStep = 2; runIxStep(); }, 1600);
+  // Is this the exact expected move?
+  const isExact = ixWaiting.indexOf(uci) !== -1 || (ixWaiting.indexOf("O-O") !== -1 && uci === "e1g1");
+
+  if(isExact){
+    if(ixBoard) ixBoard.position(ixGame.fen(), true);
+    ixWaiting = null;
+    ixMisses = 0;
+    showIxFeedback("Great!", "correct");
+    speak("Great!");
+    setTimeout(function(){ ixStep++; runIxStep(); }, 950);
     return;
   }
 
-  // Bishop moves
-  if(from === "f1"){
-    handleIxBishop(sq, mv);
-    return;
+  // Wrong / soft-wrong → snap back
+  ixGame.undo();
+  if(ixBoard) ixBoard.position(ixGame.fen(), false);
+  ixMisses++;
+
+  let msg = "Not quite. Try again!";
+  if(step.softWrong && step.softWrong[uci]){
+    msg = step.softWrong[uci];
+  } else if(from === "f1"){
+    msg = "Develop the bishop toward the centre. We prefer the Italian — put it on c4.";
+  }
+  showIxFeedback(msg, "wrong");
+  speak(msg);
+
+  // Hint after 2 misses
+  if(ixMisses >= 2 && step.hint){
+    el("ix-hint").textContent = "💡 Hint: " + step.hint;
   }
 
-  // Default: advance
-  showIxFeedback("Good!", "correct");
-  setTimeout(function(){ ixStep++; runIxStep(); }, 800);
-}
-
-function handleIxBishop(to, mv){
-  if(to === "c4"){
-    showIxFeedback("Fantastic! This is the Italian Game! 🇮🇹", "correct");
-    speak("Fantastic! The Italian Game. The bishop attacks f7.");
-    highlightIx(["c4","f7"], "highlight-select");
-    setTimeout(function(){
-      el("ix-message").innerHTML = "The bishop puts pressure on the weak <strong>f7</strong> square and helps control the centre. Excellent choice!";
-      el("ix-choices").innerHTML = "";
-      const btn = document.createElement("button");
-      btn.className = "btn-emerald";
-      btn.textContent = "Continue →";
-      btn.onclick = function(){ ixStep = 6; runIxStep(); };
-      el("ix-choices").appendChild(btn);
-    }, 1200);
-  } else if(to === "b5"){
-    showIxFeedback("That’s a good move! This is the Spanish Opening (Ruy Lopez).", "correct");
-    speak("Good move. The Spanish Opening.");
-    setTimeout(function(){
-      el("ix-message").innerHTML = "The Spanish Opening is also excellent. For this course we will continue with the Italian idea as well.";
-      el("ix-choices").innerHTML = "";
-      const b1 = document.createElement("button");
-      b1.className = "btn-soft"; b1.textContent = "Try Bc4";
-      b1.onclick = function(){
-        ixGame.undo();
-        if(ixBoard) ixBoard.position(ixGame.fen());
-        ixGame.move({from:"f1",to:"c4"});
-        if(ixBoard) ixBoard.position(ixGame.fen());
-        handleIxBishop("c4");
-      };
-      const b2 = document.createElement("button");
-      b2.className = "btn-emerald"; b2.textContent = "Continue with Bb5";
-      b2.onclick = function(){ ixStep = 6; runIxStep(); };
-      el("ix-choices").appendChild(b1);
-      el("ix-choices").appendChild(b2);
-    }, 1200);
-  } else if(to === "e2"){
-    showIxFeedback("Good solid move!", "correct");
-    setTimeout(function(){
-      el("ix-message").innerHTML = "Be2 is safe. The Italian (Bc4) or Spanish (Bb5) put more pressure. Shall we try the exciting Italian?";
-      el("ix-choices").innerHTML = "";
-      const b1 = document.createElement("button");
-      b1.className = "btn-soft"; b1.textContent = "Try Bc4";
-      b1.onclick = function(){
-        ixGame.undo();
-        if(ixBoard) ixBoard.position(ixGame.fen());
-        ixGame.move({from:"f1",to:"c4"});
-        if(ixBoard) ixBoard.position(ixGame.fen());
-        handleIxBishop("c4");
-      };
-      const b2 = document.createElement("button");
-      b2.className = "btn-emerald"; b2.textContent = "Continue";
-      b2.onclick = function(){ ixStep = 6; runIxStep(); };
-      el("ix-choices").appendChild(b1);
-      el("ix-choices").appendChild(b2);
-    }, 1200);
-  } else if(to === "a6"){
-    showIxFeedback("Oh no! That square is dangerous. The black pawn on b7 can capture it.", "wrong");
-    speak("That square is dangerous.");
-    setTimeout(async function(){
-      await ixAnimateMove("b7","a6");
-      setTimeout(function(){
-        ixGame.undo(); // undo capture
-        ixGame.undo(); // undo Ba6
-        if(ixBoard) ixBoard.position(ixGame.fen());
-        el("ix-message").innerHTML = "Let’s put the bishop on a better square.";
-        el("ix-choices").innerHTML = "";
-        const btn = document.createElement("button");
-        btn.className = "btn-soft"; btn.textContent = "Try again";
-        btn.onclick = function(){ ixWaiting = ["f1c4","f1b5","f1e2","f1d3","f1a6"]; highlightIx(["f1"],"highlight-select"); };
-        el("ix-choices").appendChild(btn);
-      }, 900);
-    }, 600);
-  } else if(to === "d3"){
-    showIxFeedback("Not the best. This bishop blocks our own d-pawn from moving later.", "wrong");
-    setTimeout(function(){
-      ixGame.undo();
-      if(ixBoard) ixBoard.position(ixGame.fen());
-      el("ix-message").innerHTML = "Try a more active square for the bishop.";
-      el("ix-choices").innerHTML = "";
-      const btn = document.createElement("button");
-      btn.className = "btn-soft"; btn.textContent = "Try again";
-      btn.onclick = function(){ ixWaiting = ["f1c4","f1b5","f1e2","f1d3","f1a6"]; highlightIx(["f1"],"highlight-select"); };
-      el("ix-choices").appendChild(btn);
-    }, 1400);
-  } else {
-    showIxFeedback("Interesting, but let’s focus on the main developing moves (c4, b5 or e2).", "info");
-    ixGame.undo();
-    if(ixBoard) ixBoard.position(ixGame.fen());
-    setTimeout(function(){ ixWaiting = ["f1c4","f1b5","f1e2","f1d3","f1a6"]; highlightIx(["f1"],"highlight-select"); }, 1200);
-  }
+  // Re-enable waiting
+  setTimeout(function(){
+    ixWaiting = step.expect ? step.expect.slice() : null;
+  }, 500);
 }
 
 function handleIxAction(action, arg){
   if(action === "next"){ ixStep++; runIxStep(); }
-  else if(action === "tryKnight"){
-    if(arg === "f3"){
-      ixGame.move({from:"g1",to:"f3"});
-      if(ixBoard) ixBoard.position(ixGame.fen());
-      showIxFeedback("Perfect! 2. Nf3 is the best move! 🏆", "correct");
-      speak("Perfect!");
-      setTimeout(function(){ ixStep = 3; runIxStep(); }, 900);
-    } else {
-      const msg = arg === "h3" ? "The knight on h3 only controls 4 squares. We can do better!" : "The knight on e2 controls 6 squares. Still not the best.";
-      showIxFeedback(msg, "wrong");
-      speak(msg);
-    }
-  }
-  else if(action === "playNc3"){
-    // Ensure a sensible position then play Nc3
-    if(!ixGame.get("c3")){
-      ixGame.move({from:"b1",to:"c3"});
-      if(ixBoard) ixBoard.position(ixGame.fen());
-    }
-    showIxFeedback("Yes! 3. Nc3 — both knights are out and the centre is safe.", "correct");
-    speak("Yes. Knight to c3.");
-    setTimeout(function(){
-      // Simulate Be7
-      if(ixGame.get("f8")){
-        ixGame.move({from:"f8",to:"e7"});
-        if(ixBoard) ixBoard.position(ixGame.fen());
-      }
-      setTimeout(function(){ ixStep = 7; runIxStep(); }, 700);
-    }, 1000);
-  }
-  else if(action === "explainNc3"){
-    showIxFeedback("Nc3 develops the other knight and protects e4 at the same time. Perfect!", "info");
-    setTimeout(function(){ handleIxAction("playNc3"); }, 1600);
-  }
-  else if(action === "doCastle"){
-    // Simple kingside castle
-    const ok = ixGame.move("O-O");
-    if(ok){
-      if(ixBoard) ixBoard.position(ixGame.fen());
-      showIxFeedback("Wonderful! You castled early! 👑", "correct");
-      speak("Wonderful! You castled early.");
-      setTimeout(function(){ ixStep = 8; runIxStep(); }, 1100);
-    } else {
-      // Force the pieces if castling rights lost in demo
-      ixGame.load("r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1"); // rough
-      try{ ixGame.move("O-O"); }catch(e){}
-      if(ixBoard) ixBoard.position(ixGame.fen());
-      showIxFeedback("Wonderful! You castled early! 👑", "correct");
-      setTimeout(function(){ ixStep = 8; runIxStep(); }, 900);
-    }
-  }
-  else if(action === "hintCastle"){
-    showIxFeedback("Castling is the best way to keep the king safe and bring the rook into the game!", "info");
-  }
-  else if(action === "restartLevel"){
-    startInteractiveCourse(ixLevel);
-  }
-  else if(action === "exitInteractive"){
-    exitInteractive();
-  }
+  else if(action === "goLevel"){ startInteractiveCourse(arg); }
+  else if(action === "restartLevel"){ startInteractiveCourse(ixLevel); }
+  else if(action === "exitInteractive"){ exitInteractive(); }
 }
 
 function showIxFeedback(text, type){
@@ -2976,10 +3056,6 @@ function showIxFeedback(text, type){
   else if(type === "wrong"){ fb.style.color = "#fca5a5"; }
   else { fb.style.color = "#93c5fd"; }
 }
-
-/* Also offer Interactive Course from Opening Principles weeks */
-const _origOpenWeek = typeof openWeek === "function" ? openWeek : null;
-// We patch after definition by adding a helper button when topic matches
 
 /* ============ BOOT ============ */
 speechSynth.onvoiceschanged = ()=>{};
