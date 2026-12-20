@@ -165,7 +165,7 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:#e2e8
             <span id="eval-text" class="text-slate-300">Eval: —</span>
             <span id="best-text" class="text-amber-300">Best: —</span>
           </div>
-          <p class="text-[10px] text-slate-500 mt-1 text-center">Loads only when ON · does not slow the page until you enable it</p>
+          <p class="text-[10px] text-slate-500 mt-1 text-center">Built-in engine (same as Brainchess) · no download</p>
         </div>
       </div>
 
@@ -174,12 +174,13 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg);color:#e2e8
         <div class="flex flex-wrap gap-2 justify-center">
           <button class="tool on" id="btn-teach" onclick="setMode('teach')">🎓 Teach</button>
           <button class="tool" id="btn-legal" onclick="setMode('legal')">♟ Legal</button>
-          <button class="tool" id="btn-setup" onclick="setMode('setup')">🧩 Setup</button>
+          <button class="tool" id="btn-setup" onclick="setMode('setup')">🧩 Add piece</button>
           <button class="tool" onclick="flipBoard()">Flip</button>
           <button class="tool" onclick="resetStart()">Start</button>
           <button class="tool" onclick="undoBoard()" title="Undo last change">↩ Undo</button>
           <button class="tool danger" onclick="emptyBoard()">Clear</button>
         </div>
+        <p id="setup-tip" class="hidden text-[10px] text-center text-emerald-300 font-bold">Add piece: TAP a piece under the board, then TAP a square. No dragging. Double-tap a board piece to remove.</p>
         <div class="flex flex-wrap gap-2 justify-center">
           <button class="tool green" id="btn-green" onclick="setMark('green')">🟢 Green</button>
           <button class="tool red" id="btn-red" onclick="setMark('red')">🔴 Red</button>
@@ -882,22 +883,24 @@ function undoBoard(){
 }
 
 function setMode(m){
-  mode=m; markMode=null; sourceSq=null; arrowFrom=null;
+  mode=m; markMode=null; sourceSq=null; arrowFrom=null; spareSelected=null;
   document.getElementById('btn-teach').classList.toggle('on', m==='teach');
   document.getElementById('btn-legal').classList.toggle('on', m==='legal');
   document.getElementById('btn-setup').classList.toggle('on', m==='setup');
   document.getElementById('btn-green').classList.remove('on');
   document.getElementById('btn-red').classList.remove('on');
   document.getElementById('btn-arrow').classList.remove('on');
+  var tip=document.getElementById('setup-tip');
+  if(tip) tip.classList.toggle('hidden', m!=='setup');
   document.getElementById('move-hint').textContent=
-    m==='setup' ? 'Setup: tap a tray piece type, then tap a square to place it. Tap a board piece then empty square to move. Tap piece twice to remove.' :
+    m==='setup' ? 'Add piece: TAP a piece under the board, then TAP a square. No dragging. Double-tap a piece on the board to remove it.' :
     m==='legal' ? 'Legal mode: tap piece, then legal square.' :
-    'Teach: tap any piece, then tap destination (white or black).';
+    'Teach: tap any piece, then tap destination (white or black). Use Add piece to place extras.';
   if(m==='legal'){
     try{ game.load(board.fen()+' w - - 0 1'); }catch(e){ game=new Chess(); }
   }
-  initBoard();
-  setStatus(m==='teach'?'Teach mode — any color':m==='legal'?'Legal moves only':'Setup mode');
+  initBoard(); // always click-only (draggable:false); spare tray only in setup
+  setStatus(m==='teach'?'Teach mode — any color':m==='legal'?'Legal moves only':'Add piece · click only');
 }
 
 function flipBoard(){ board.orientation(board.orientation()==='white'?'black':'white'); setTimeout(redrawMarks,80); }
@@ -1248,61 +1251,57 @@ function exitClass(){
   location.href='akingapp.html';
 }
 
-/* ── Optional Stockfish (lazy: only loads when Engine ON) ── */
-var engine=null, engineOn=false, engineReady=false, engineThinking=false, enginePending=false;
-function initEngineLazy(){
-  if(engine) return;
-  try{
-    engine=new Worker('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');
-    engine.onmessage=function(e){
-      var line=e.data;
-      if(typeof line!=='string') return;
-      if(line.indexOf('uciok')!==-1){
-        engineReady=true;
-        try{ engine.postMessage('setoption name Threads value 1'); engine.postMessage('setoption name Hash value 16'); }catch(err){}
-        if(engineOn) requestEngineEval();
-        return;
-      }
-      if(line.indexOf('bestmove')===0){
-        engineThinking=false;
-        var bm=line.split(/\s+/)[1];
-        if(bm && bm!=='(none)'){
-          var from=bm.substring(0,2), to=bm.substring(2,4);
-          var bt=document.getElementById('best-text');
-          if(bt) bt.textContent='Best: '+from+'→'+to;
-          document.querySelectorAll('#board .hl-engine').forEach(function(el){ el.classList.remove('hl-engine'); });
-          if(engineOn){
-            setTimeout(function(){
-              highlightSq(from,'hl-engine');
-              highlightSq(to,'hl-engine');
-            },20);
-          }
-        }
-        return;
-      }
-      if(line.indexOf('info')===0 && line.indexOf('score')!==-1){
-        var m=line.match(/score (cp|mate) (-?\d+)/);
-        if(m){
-          var text, val=parseInt(m[2],10);
-          if(m[1]==='mate') text=(val>0?'M':'-M')+Math.abs(val);
-          else {
-            var d=val/100;
-            if(game && game.turn()==='b') d=-d;
-            text=(d>0?'+':'')+d.toFixed(2);
-          }
-          var et=document.getElementById('eval-text');
-          if(et) et.textContent='Eval: '+text;
-        }
-      }
-    };
-    engine.onerror=function(){
-      setStatus('Engine failed to load — try Chrome');
-      engine=null; engineReady=false;
-    };
-    engine.postMessage('uci');
-  }catch(e){
-    setStatus('Engine unavailable on this device');
+/* ── Built-in engine (same minimax as Brainchess — no CDN / Worker) ── */
+var engineOn=false, engineBusy=false;
+var PVAL={p:100,n:320,b:330,r:500,q:900,k:20000};
+var PSTP=[[0,0,0,0,0,0,0,0],[50,50,50,50,50,50,50,50],[10,10,20,30,30,20,10,10],[5,5,10,25,25,10,5,5],[0,0,0,20,20,0,0,0],[5,-5,-10,0,0,-10,-5,5],[5,10,10,-20,-20,10,10,5],[0,0,0,0,0,0,0,0]];
+var PSTN=[[-50,-40,-30,-30,-30,-30,-40,-50],[-40,-20,0,0,0,0,-20,-40],[-30,0,10,15,15,10,0,-30],[-30,5,15,20,20,15,5,-30],[-30,0,15,20,20,15,0,-30],[-30,5,10,15,15,10,5,-30],[-40,-20,0,5,5,0,-20,-40],[-50,-40,-30,-30,-30,-30,-40,-50]];
+function evalBoard(c){
+  if(c.in_checkmate()) return c.turn()==='w'?-99999:99999;
+  if(c.in_draw()||c.in_stalemate()||c.in_threefold_repetition()) return 0;
+  var b=c.board(), s=0, r, f, p, v, pv;
+  for(r=0;r<8;r++) for(f=0;f<8;f++){
+    p=b[r][f]; if(!p) continue;
+    v=PVAL[p.type]||0; pv=0;
+    if(p.type==='p') pv=(PSTP[p.color==='w'?r:7-r]||[])[f]||0;
+    else if(p.type==='n') pv=(PSTN[p.color==='w'?r:7-r]||[])[f]||0;
+    s+=(p.color==='w'?1:-1)*(v+pv);
   }
+  return s;
+}
+function minimax(c, depth, alpha, beta, maximizing){
+  if(depth===0||c.game_over()) return evalBoard(c);
+  var moves=c.moves({verbose:true});
+  moves.sort(function(a,b){ return (b.captured?1:0)-(a.captured?1:0); });
+  var i, m, v, best;
+  if(maximizing){
+    best=-Infinity;
+    for(i=0;i<moves.length;i++){
+      m=moves[i]; c.move(m); v=minimax(c,depth-1,alpha,beta,false); c.undo();
+      if(v>best) best=v; if(v>alpha) alpha=v; if(beta<=alpha) break;
+    }
+    return best;
+  }
+  best=Infinity;
+  for(i=0;i<moves.length;i++){
+    m=moves[i]; c.move(m); v=minimax(c,depth-1,alpha,beta,true); c.undo();
+    if(v<best) best=v; if(v<beta) beta=v; if(beta<=alpha) break;
+  }
+  return best;
+}
+function pickEngineMove(c, depth){
+  var moves=c.moves({verbose:true});
+  if(!moves.length) return null;
+  moves.sort(function(a,b){ return (b.captured?1:0)-(a.captured?1:0); });
+  var aiIsWhite=c.turn()==='w';
+  var best=moves[0], bestV=aiIsWhite?-Infinity:Infinity, i, m, v;
+  for(i=0;i<moves.length;i++){
+    m=moves[i]; c.move(m);
+    v=minimax(c, depth-1, -Infinity, Infinity, !aiIsWhite);
+    c.undo();
+    if(aiIsWhite ? (v>bestV) : (v<bestV)){ bestV=v; best=m; }
+  }
+  return best;
 }
 function toggleEngine(){
   engineOn=!engineOn;
@@ -1311,28 +1310,49 @@ function toggleEngine(){
   if(engineOn){
     if(btn){ btn.classList.add('on'); btn.textContent='Engine ON'; }
     if(strip) strip.classList.remove('hidden');
-    initEngineLazy();
     requestEngineEval();
   } else {
     if(btn){ btn.classList.remove('on'); btn.textContent='Engine OFF'; }
     if(strip) strip.classList.add('hidden');
     document.querySelectorAll('#board .hl-engine').forEach(function(el){ el.classList.remove('hl-engine'); });
-    if(engine && engineThinking){ try{ engine.postMessage('stop'); }catch(e){} }
   }
 }
 function requestEngineEval(){
-  if(!engineOn || !game) return;
-  if(!engine){ initEngineLazy(); return; }
-  if(!engineReady) return;
-  engineThinking=true;
+  if(!engineOn || !game || engineBusy) return;
+  engineBusy=true;
   var et=document.getElementById('eval-text'), bt=document.getElementById('best-text');
   if(et) et.textContent='Eval: …';
   if(bt) bt.textContent='Best: …';
-  try{
-    engine.postMessage('stop');
-    engine.postMessage('position fen '+game.fen());
-    engine.postMessage('go depth 12');
-  }catch(e){}
+  // yield to UI so page stays responsive
+  setTimeout(function(){
+    try{
+      var c=new Chess();
+      try{ c.load(game.fen()); }catch(e){ engineBusy=false; return; }
+      var score=evalBoard(c);
+      // show from side-to-move perspective
+      var display=score/100;
+      if(c.turn()==='b') display=-display;
+      var text=(display>0?'+':'')+display.toFixed(2);
+      if(c.in_checkmate()) text=(c.turn()==='w'?'-M1':'M1');
+      if(et) et.textContent='Eval: '+text;
+
+      var best=pickEngineMove(c, 2);
+      document.querySelectorAll('#board .hl-engine').forEach(function(el){ el.classList.remove('hl-engine'); });
+      if(best){
+        if(bt) bt.textContent='Best: '+best.from+'→'+best.to+(best.san?' ('+best.san+')':'');
+        if(engineOn){
+          highlightSq(best.from,'hl-engine');
+          highlightSq(best.to,'hl-engine');
+        }
+      } else {
+        if(bt) bt.textContent='Best: —';
+      }
+    }catch(e){
+      if(et) et.textContent='Eval: —';
+      if(bt) bt.textContent='Best: —';
+    }
+    engineBusy=false;
+  }, 30);
 }
 
 try{
