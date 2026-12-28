@@ -114,9 +114,15 @@
             reasons.push(attackThreat);
         }
 
-        // 5. Pushing a passed pawn
-        if (isPassedPawnPush(before, move, after)) {
-            reasons.push('pushes a passed pawn');
+        // 5. Pushing a passed pawn — only claim it if the pawn is reasonably healthy
+        const passedInfo = classifyPassedPawn(before, move, after);
+        if (passedInfo.passed) {
+            if (passedInfo.healthy) {
+                reasons.push('pushes a dangerous passed pawn');
+            } else {
+                // Passed but weak / isolated / unsupported — still note it, but honestly
+                reasons.push('creates a passed pawn (though it is currently unsupported / vulnerable)');
+            }
         }
 
         // 6. Interposes / blocks a check or attack
@@ -440,10 +446,28 @@
             }
         }
 
-        // Isolated / doubled for us
+        // Isolated / doubled for us + nuance flags
+        const doubledUseful = []; // doubled but they restrict / control key squares
+        const doubledWeak   = []; // classic weak doubled pawns
         for (const file of files) {
             const ranks = pawnFiles[us][file] || [];
-            if (ranks.length >= 2) doubled.push(file);
+            if (ranks.length >= 2) {
+                doubled.push(file);
+                // Heuristic: doubled pawns that sit on / control central or outpost squares
+                // are often useful (restrict knights, control d4/d5/e4/e5). Otherwise weak.
+                let useful = false;
+                for (const rk of ranks) {
+                    const sq = file + rk;
+                    if (CENTRAL_SQUARES.has(sq)) useful = true;
+                    // Also useful if they attack a good knight outpost
+                    const atks = pawnAttackSquares(sq, us);
+                    for (const a of atks) {
+                        if (GOOD_KNIGHT_SQUARES.has(a) || CENTRAL_SQUARES.has(a)) useful = true;
+                    }
+                }
+                if (useful) doubledUseful.push(file);
+                else doubledWeak.push(file);
+            }
             if (ranks.length === 1) {
                 const left  = String.fromCharCode(file.charCodeAt(0) - 1);
                 const right = String.fromCharCode(file.charCodeAt(0) + 1);
@@ -453,9 +477,10 @@
             }
         }
 
-        // King safety (very rough: number of friendly pawns in front of king)
+        // King safety — only flag concern when the opponent can realistically attack
         const kingSq = findKing(game, us);
         let kingCover = 0;
+        let opponentCanAttackKing = false;
         if (kingSq) {
             const kf = kingSq[0];
             const kr = parseInt(kingSq[1], 10);
@@ -470,7 +495,48 @@
                     }
                 }
             }
+
+            // Can the opponent actually get to the king?
+            // 1. Open or half-open file toward the king with an enemy heavy piece
+            // 2. Enemy queen/rook/bishop already on a ray that can check
+            // 3. Many pieces still on the board (attacking potential exists)
+            const totalPieces = ourDev + theirDev + 2; // rough
+            const enemyHeavyNear = getCapturesAvailable(game, them).some(c => {
+                // enemy piece that can move onto the king's file/rank/diagonal
+                return c.to[0] === kf || c.to[1] === String(kr);
+            });
+            // Simple open-file check on king's file
+            let ourPawnsOnKingFile = 0, theirPawnsOnKingFile = 0;
+            for (let r = 1; r <= 8; r++) {
+                const p = game.get(kf + r);
+                if (p && p.type === 'p') {
+                    if (p.color === us) ourPawnsOnKingFile++;
+                    else theirPawnsOnKingFile++;
+                }
+            }
+            const kingFileOpen = ourPawnsOnKingFile === 0;
+            // Only claim real danger if cover is thin AND (file is open or enemy has attacking pieces nearby)
+            opponentCanAttackKing = (kingCover <= 1) && (kingFileOpen || enemyHeavyNear || totalPieces >= 10);
         }
+
+        // Pawn majorities: queenside (a–c) and kingside (f–h)
+        function countWing(color, filesList) {
+            let n = 0;
+            for (const f of filesList) {
+                n += (pawnFiles[color][f] || []).length;
+            }
+            return n;
+        }
+        const qsFiles = ['a','b','c'];
+        const ksFiles = ['f','g','h'];
+        const ourQS = countWing(us, qsFiles), theirQS = countWing(them, qsFiles);
+        const ourKS = countWing(us, ksFiles), theirKS = countWing(them, ksFiles);
+        let majority = null;
+        if (ourQS >= 3 && ourQS > theirQS) majority = 'queenside (' + ourQS + ' vs ' + theirQS + ')';
+        else if (ourKS >= 3 && ourKS > theirKS) majority = 'kingside (' + ourKS + ' vs ' + theirKS + ')';
+        let oppMajority = null;
+        if (theirQS >= 3 && theirQS > ourQS) oppMajority = 'queenside (' + theirQS + ' vs ' + ourQS + ')';
+        else if (theirKS >= 3 && theirKS > ourKS) oppMajority = 'kingside (' + theirKS + ' vs ' + ourKS + ')';
 
         return {
             betterDevelopment: ourDev > theirDev,
@@ -481,8 +547,13 @@
             strongCentre: ourCentralPawns >= 2,
             isolatedPawns: isolated,
             doubledPawns: doubled,
+            doubledUseful: doubledUseful,
+            doubledWeak: doubledWeak,
             kingCoverPawns: kingCover,
-            kingSafetyConcern: kingCover <= 1
+            // Only true concern when the opponent can actually exploit the thin cover
+            kingSafetyConcern: opponentCanAttackKing,
+            pawnMajority: majority,
+            opponentMajority: oppMajority
         };
     }
 
@@ -553,30 +624,42 @@
         const captures = getCapturesAvailable(after, move.color)
             .filter(c => c.from === move.to);
         if (!captures.length) return null;
-        // Prefer highest value
-        captures.sort((a, b) => (PIECE_VALUES[b.captured] || 0) - (PIECE_VALUES[a.captured] || 0));
-        const best = captures[0];
+        const opp = move.color === 'w' ? 'b' : 'w';
+        // Filter out pawns that are solidly defended by another pawn (not real pressure)
+        const meaningful = captures.filter(cap => {
+            if (cap.captured !== 'p') return true;
+            // Pawn only "attacked" if hanging or not solely pawn-defended
+            if (typeof isOnlyPawnDefended === 'function' && isOnlyPawnDefended(after, cap.to, opp)) {
+                return false;
+            }
+            return true;
+        });
+        if (!meaningful.length) return null;
+        // Prefer highest value, then weak/hanging
+        meaningful.sort((a, b) => (PIECE_VALUES[b.captured] || 0) - (PIECE_VALUES[a.captured] || 0));
+        const best = meaningful[0];
         return 'attacks the ' + (PIECE_NAMES[best.captured] || best.captured) + ' on ' + best.to;
     }
 
     function putsPressureOn(before, move, after) {
-        // Attack an enemy piece or pawn that is not solely defended by a pawn
-        // (user preference: pressure is meaningful on pieces/pawns defended by pieces)
+        // Real pressure: enemy piece/pawn that is hanging or not only pawn-defended
         const captures = getCapturesAvailable(after, move.color)
             .filter(c => c.from === move.to);
+        const opp = move.color === 'w' ? 'b' : 'w';
         for (const cap of captures) {
             const target = after.get(cap.to);
             if (!target) continue;
-            // Skip pure pawn-defended squares if the defender is only a pawn
-            // (heuristic: if the cheapest recapture is a pawn and no other piece defends)
-            if (isOnlyPawnDefended(after, cap.to, move.color === 'w' ? 'b' : 'w')) {
-                // Still allow pressure on the pawn itself
-                if (target.type === 'p') {
-                    return 'puts pressure on the pawn on ' + cap.to;
-                }
+            // Never claim pressure on a pawn solidly guarded only by another pawn
+            if (target.type === 'p' && isOnlyPawnDefended(after, cap.to, opp)) {
                 continue;
             }
-            return 'puts pressure on the ' + (PIECE_NAMES[target.type] || target.type) + ' on ' + cap.to;
+            if (isOnlyPawnDefended(after, cap.to, opp) && target.type !== 'p') {
+                // Piece only defended by pawns can still be real pressure
+                return 'puts pressure on the ' + (PIECE_NAMES[target.type] || target.type) + ' on ' + cap.to;
+            }
+            if (!isOnlyPawnDefended(after, cap.to, opp)) {
+                return 'puts pressure on the ' + (PIECE_NAMES[target.type] || target.type) + ' on ' + cap.to;
+            }
         }
         return null;
     }
@@ -715,11 +798,19 @@
     }
 
     function filesOpenedByPawnMove(before, move) {
-        // A pawn move can open the file it leaves (if no other pawn remains)
-        const file = move.from[0];
-        const stillHasPawn = hasFriendlyPawnOnFile(before, file, move.color, move.from);
-        if (!stillHasPawn) return [file];
-        return [];
+        // Strict: only claim "opens the file" when this is a pawn-to-pawn capture
+        // that leaves a file more open. A simple advance does NOT open a file by itself.
+        if (!move.captured || move.captured !== 'p') return [];
+        const opened = [];
+        const fromFile = move.from[0];
+        const toFile = move.to[0];
+        // The file the capturing pawn left may now be open
+        if (!hasFriendlyPawnOnFile(before, fromFile, move.color, move.from)) {
+            opened.push(fromFile);
+        }
+        // The file we captured on is now clearer (we removed an enemy pawn)
+        opened.push(toFile);
+        return opened.filter((f, i, a) => a.indexOf(f) === i);
     }
 
     function diagonalsOpenedByPawnMove(before, move) {
@@ -747,25 +838,85 @@
         return 'threatens the ' + (PIECE_NAMES[best.captured] || best.captured) + ' on ' + best.to;
     }
 
-    function isPassedPawnPush(before, move, after) {
-        if (move.piece !== 'p') return false;
-        // No enemy pawns on the same or adjacent files ahead of this pawn
+    /**
+     * Classify a pawn push as passed / healthy-passed / not-passed.
+     * Geometric pass is necessary but not sufficient for calling it "dangerous".
+     */
+    function classifyPassedPawn(before, move, after) {
+        const result = { passed: false, healthy: false };
+        if (!move || move.piece !== 'p') return result;
+
         const file = move.to[0];
         const rank = parseInt(move.to[1], 10);
-        const opp  = move.color === 'w' ? 'b' : 'w';
-        const files = [file];
-        if (file > 'a') files.push(String.fromCharCode(file.charCodeAt(0) - 1));
-        if (file < 'h') files.push(String.fromCharCode(file.charCodeAt(0) + 1));
+        const us   = move.color;
+        const opp  = us === 'w' ? 'b' : 'w';
+        const checkFiles = [file];
+        if (file > 'a') checkFiles.push(String.fromCharCode(file.charCodeAt(0) - 1));
+        if (file < 'h') checkFiles.push(String.fromCharCode(file.charCodeAt(0) + 1));
 
-        for (const f of files) {
+        // Geometric pass: no enemy pawns on same or adjacent files ahead
+        for (const f of checkFiles) {
             for (let r = 1; r <= 8; r++) {
-                if (move.color === 'w' && r <= rank) continue;
-                if (move.color === 'b' && r >= rank) continue;
+                if (us === 'w' && r <= rank) continue;
+                if (us === 'b' && r >= rank) continue;
                 const p = after.get(f + r);
-                if (p && p.type === 'p' && p.color === opp) return false;
+                if (p && p.type === 'p' && p.color === opp) return result; // not passed
+            }
+        }
+        result.passed = true;
+
+        // Health checks — a GM only gets excited about healthy passers
+        // 1. Supported by a friendly pawn (or can be protected soon)
+        const supported = isPawnSupportedByPawn(after, move.to, us);
+        // 2. Not isolated (has a neighbour on an adjacent file)
+        const isolated = isFileIsolated(after, file, us);
+        // 3. Not blockaded by an enemy piece sitting directly in front
+        const frontSq = file + (us === 'w' ? (rank + 1) : (rank - 1));
+        let blockaded = false;
+        if (frontSq[1] >= '1' && frontSq[1] <= '8') {
+            const blocker = after.get(frontSq);
+            if (blocker && blocker.color === opp) blockaded = true;
+        }
+
+        // Healthy if supported and not isolated, or already advanced and not blockaded
+        const advanced = (us === 'w' && rank >= 5) || (us === 'b' && rank <= 4);
+        result.healthy = (supported || advanced) && !isolated && !blockaded;
+        return result;
+    }
+
+    function isPawnSupportedByPawn(game, sq, color) {
+        const attacks = pawnAttackSquares(sq, color === 'w' ? 'b' : 'w'); // squares that can defend it
+        // Actually: friendly pawns that attack this square
+        const files = 'abcdefgh';
+        const fIdx = sq.charCodeAt(0) - 97;
+        const rank = parseInt(sq[1], 10);
+        const dir = color === 'w' ? -1 : 1; // defender sits one rank behind
+        for (const df of [-1, 1]) {
+            const nf = files[fIdx + df];
+            const nr = rank + dir;
+            if (!nf || nr < 1 || nr > 8) continue;
+            const p = game.get(nf + nr);
+            if (p && p.type === 'p' && p.color === color) return true;
+        }
+        return false;
+    }
+
+    function isFileIsolated(game, file, color) {
+        const left  = String.fromCharCode(file.charCodeAt(0) - 1);
+        const right = String.fromCharCode(file.charCodeAt(0) + 1);
+        for (const f of [left, right]) {
+            if (f < 'a' || f > 'h') continue;
+            for (let r = 1; r <= 8; r++) {
+                const p = game.get(f + r);
+                if (p && p.type === 'p' && p.color === color) return false;
             }
         }
         return true;
+    }
+
+    // Keep old name as thin wrapper for any remaining callers
+    function isPassedPawnPush(before, move, after) {
+        return classifyPassedPawn(before, move, after).passed;
     }
 
     function blocksCheckOrAttack(before, move, after) {
@@ -1042,16 +1193,43 @@
             }
         }
 
-        // Important positional notes (only the striking ones)
+        // Important positional notes — nuanced, GM-style language
         if (result.positional) {
             const pos = result.positional;
             if (pos.hasBishopPair) parts.push('we have the bishop pair');
             if (pos.betterDevelopment) parts.push('we are ahead in development');
-            if (pos.spaceAdvantage) parts.push('we have a space advantage');
+            if (pos.spaceAdvantage) parts.push('we enjoy a space advantage');
             if (pos.strongCentre) parts.push('we control the centre');
-            if (pos.isolatedPawns.length) parts.push('isolated pawn(s) on ' + pos.isolatedPawns.join(','));
-            if (pos.doubledPawns.length) parts.push('doubled pawns on ' + pos.doubledPawns.join(','));
-            if (pos.kingSafetyConcern) parts.push('king cover is thin');
+
+            // Isolated — still usually a long-term weakness, keep the teaching note
+            if (pos.isolatedPawns && pos.isolatedPawns.length) {
+                parts.push('isolated pawn on ' + pos.isolatedPawns.join(',') +
+                    ' (no neighbouring pawns — often a long-term target; avoid unnecessary piece trades)');
+            }
+
+            // Doubled pawns — distinguish useful vs weak
+            if (pos.doubledUseful && pos.doubledUseful.length) {
+                parts.push('doubled pawns on ' + pos.doubledUseful.join(',') +
+                    ' that usefully control key squares and restrict the opponent');
+            }
+            if (pos.doubledWeak && pos.doubledWeak.length) {
+                parts.push('weak doubled pawns on ' + pos.doubledWeak.join(',') +
+                    ' (fixed and hard to advance)');
+            }
+            // Fallback if older data shape
+            if ((!pos.doubledUseful || !pos.doubledUseful.length) &&
+                (!pos.doubledWeak || !pos.doubledWeak.length) &&
+                pos.doubledPawns && pos.doubledPawns.length) {
+                parts.push('doubled pawns on ' + pos.doubledPawns.join(','));
+            }
+
+            if (pos.pawnMajority) parts.push('pawn majority on the ' + pos.pawnMajority + ' favours us');
+            if (pos.opponentMajority) parts.push('they have a pawn majority on the ' + pos.opponentMajority);
+
+            // King safety — only spoken when the opponent can actually exploit it
+            if (pos.kingSafetyConcern) {
+                parts.push('the king is somewhat exposed and the opponent has paths to attack it');
+            }
         }
 
         // Warnings
