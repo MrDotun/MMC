@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Annotation Correction Tool | Decipher</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; }
+  textarea, input { background: #020617 !important; border: 1px solid #334155 !important; color: #f8fafc !important; }
+  .card { background: rgba(30,41,59,.7); border: 1px solid #334155; border-radius: 12px; }
+  .card.has-fix { border-color: #f59e0b; background: rgba(120,53,15,.25); }
+  .card.ok-js { border-left: 3px solid #10b981; }
+  .card.no-js { border-left: 3px solid #475569; }
+  #board { width: 100%; max-width: 280px; margin: 0 auto; }
+  .btn { padding: 10px 16px; border-radius: 10px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .btn-gold { background: #d4af37; color: #0f172a; }
+  .btn-indigo { background: #4338ca; color: #fff; }
+  .btn-slate { background: #1e293b; color: #cbd5e1; border: 1px solid #475569; }
+</style>
+</head>
+<body class="p-3 md:p-6 max-w-5xl mx-auto">
+
+  <header class="mb-5">
+    <h1 class="text-xl font-bold text-amber-400">Annotation Correction Tool</h1>
+    <p class="text-xs text-slate-400 mt-1">Load PGN → JS annotates every move → type what is wrong / what a GM would say → <strong class="text-white">Copy Report</strong> and paste to Grok.</p>
+  </header>
+
+  <!-- Step 1: PGN -->
+  <section class="card p-4 mb-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <label class="text-[10px] font-bold uppercase text-slate-500 tracking-widest">1. Paste raw PGN</label>
+      <label class="flex items-center gap-2 text-xs text-slate-400">
+        We play
+        <select id="side" class="rounded-lg px-2 py-1 text-emerald-400 font-bold">
+          <option value="black">Black</option>
+          <option value="white">White</option>
+        </select>
+      </label>
+    </div>
+    <textarea id="pgn-input" rows="5" class="w-full p-3 rounded-xl text-xs font-mono" placeholder="Paste full PGN here…"></textarea>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn btn-gold" onclick="runAnnotate()">Annotate with JS</button>
+      <button type="button" class="btn btn-slate" onclick="clearAll()">Reset</button>
+      <span id="status" class="text-xs text-slate-500 self-center"></span>
+    </div>
+  </section>
+
+  <!-- Step 2: move list + corrections -->
+  <section id="work" class="hidden">
+    <div class="flex flex-col md:flex-row gap-4 mb-4">
+      <div class="card p-3 md:w-72 shrink-0">
+        <div id="board"></div>
+        <p id="board-label" class="text-center text-xs text-emerald-400 mt-2 font-mono">—</p>
+        <p id="board-fen" class="text-[9px] text-slate-500 break-all mt-1 text-center"></p>
+      </div>
+      <div class="flex-1 space-y-2">
+        <div class="flex flex-wrap gap-2 items-center justify-between">
+          <p class="text-[10px] font-bold uppercase text-slate-500 tracking-widest">2. Review &amp; correct</p>
+          <div class="flex gap-2">
+            <button type="button" class="btn btn-slate text-[10px]" onclick="filterCorrectedOnly()">Show corrected only</button>
+            <button type="button" class="btn btn-slate text-[10px]" onclick="showAllMoves()">Show all</button>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-400">Tap a move to see the board. Type in <strong class="text-amber-300">Correction</strong> only when the JS comment is wrong or incomplete.</p>
+        <div id="move-list" class="space-y-2 max-h-[55vh] overflow-y-auto pr-1"></div>
+      </div>
+    </div>
+
+    <!-- Step 3: export -->
+    <section class="card p-4 space-y-3 border border-amber-600/40">
+      <label class="text-[10px] font-bold uppercase text-amber-400 tracking-widest">3. Copy report for Grok</label>
+      <p class="text-[11px] text-slate-400">Includes every move you corrected (FEN before/after, JS comment, your correction). Paste this whole block in chat.</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn btn-indigo" onclick="buildAndCopyReport(true)">Copy corrected moves only</button>
+        <button type="button" class="btn btn-slate" onclick="buildAndCopyReport(false)">Copy all moves</button>
+      </div>
+      <textarea id="report-out" rows="10" class="w-full p-3 rounded-xl text-[11px] font-mono" readonly placeholder="Report appears here after you copy…"></textarea>
+    </section>
+  </section>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+<!-- Put motives-global.js in the same folder -->
+<script src="motives-global.js"></script>
+<script>
+let rows = [];      // { idx, san, moveNum, color, fenBefore, fenAfter, jsSummary, jsReasons, correction }
+let board = null;
+let activeIdx = null;
+let showOnlyCorrected = false;
+
+function setStatus(t) {
+  const el = document.getElementById('status');
+  if (el) el.textContent = t || '';
+}
+
+function clearAll() {
+  rows = [];
+  activeIdx = null;
+  document.getElementById('pgn-input').value = '';
+  document.getElementById('work').classList.add('hidden');
+  document.getElementById('move-list').innerHTML = '';
+  document.getElementById('report-out').value = '';
+  setStatus('');
+  if (board) board.position('start', false);
+}
+
+function weSide() {
+  return (document.getElementById('side').value || 'black') === 'white' ? 'White' : 'Black';
+}
+
+function runAnnotate() {
+  const text = (document.getElementById('pgn-input').value || '').trim();
+  if (!text) { alert('Paste a PGN first.'); return; }
+  if (typeof analyzeMoveMotives !== 'function') {
+    alert('motives-global.js not loaded. Keep correction-tool.html and motives-global.js in the same folder.');
+    return;
+  }
+
+  setStatus('Parsing…');
+  const game = new Chess();
+  let ok = false;
+  try { ok = game.load_pgn(text, { sloppy: true }); } catch (e) { ok = false; }
+  if (!ok || !game.history().length) {
+    // fallback: strip headers / comments and replay
+    try {
+      const clean = text
+        .replace(/\[[^\]]*\]/g, ' ')
+        .replace(/\{[^}]*\}/g, ' ')
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/\$\d+/g, ' ')
+        .replace(/\d+\.(\.\.)?/g, ' ')
+        .replace(/[!?+#]+/g, '')
+        .replace(/\b(1-0|0-1|1\/2-1\/2|\*)\b/g, ' ')
+        .replace(/\s+/g, ' ').trim();
+      const g2 = new Chess();
+      const parts = clean.split(' ').filter(Boolean);
+      for (const t of parts) {
+        const m = g2.move(t, { sloppy: true });
+        if (!m) continue;
+      }
+      if (g2.history().length) {
+        ok = true;
+        game.load_pgn(g2.pgn(), { sloppy: true });
+      }
+    } catch (e2) {}
+  }
+  if (!ok || !game.history().length) {
+    alert('Could not read that PGN. Paste a clean game with moves.');
+    setStatus('Parse failed');
+    return;
+  }
+
+  const history = game.history({ verbose: true });
+  const replay = new Chess();
+  rows = [];
+  const side = weSide();
+
+  setStatus('Annotating ' + history.length + ' moves…');
+
+  for (let i = 0; i < history.length; i++) {
+    const fenBefore = replay.fen();
+    const verbose = history[i];
+    replay.move(verbose);
+    const fenAfter = replay.fen();
+    let summary = '';
+    let reasons = [];
+    try {
+      const before = new Chess(fenBefore);
+      const after = new Chess(fenAfter);
+      const motives = analyzeMoveMotives(before, verbose, after, side);
+      summary = (motives && motives.summary) ? String(motives.summary) : '';
+      reasons = (motives && motives.reasons) ? motives.reasons.slice() : [];
+    } catch (e) {
+      summary = '';
+      reasons = ['(error)'];
+    }
+    const moveNum = Math.floor(i / 2) + 1;
+    const dots = verbose.color === 'w' ? '.' : '...';
+    rows.push({
+      idx: i,
+      san: verbose.san,
+      moveNum: moveNum,
+      color: verbose.color,
+      label: moveNum + dots + ' ' + verbose.san,
+      fenBefore: fenBefore,
+      fenAfter: fenAfter,
+      jsSummary: summary,
+      jsReasons: reasons,
+      correction: ''
+    });
+  }
+
+  document.getElementById('work').classList.remove('hidden');
+  showOnlyCorrected = false;
+  renderList();
+  if (rows.length) selectMove(0);
+  const withJs = rows.filter(r => r.jsSummary).length;
+  setStatus(rows.length + ' moves · ' + withJs + ' with JS comments');
+}
+
+function renderList() {
+  const box = document.getElementById('move-list');
+  const list = showOnlyCorrected ? rows.filter(r => (r.correction || '').trim()) : rows;
+  if (!list.length) {
+    box.innerHTML = '<p class="text-xs text-slate-500">No moves to show.</p>';
+    return;
+  }
+  box.innerHTML = list.map(r => {
+    const hasC = !!(r.correction || '').trim();
+    const hasJ = !!r.jsSummary;
+    const cls = 'card p-3 ' + (hasC ? 'has-fix ' : '') + (hasJ ? 'ok-js' : 'no-js');
+    const jsText = r.jsSummary
+      ? escapeHtml(r.jsSummary)
+      : '<span class="text-slate-500 italic">(no JS motive)</span>';
+    return (
+      '<div class="' + cls + '" id="row-' + r.idx + '">' +
+        '<button type="button" class="w-full text-left" onclick="selectMove(' + r.idx + ')">' +
+          '<div class="flex justify-between gap-2">' +
+            '<span class="text-sm font-bold text-amber-300">' + escapeHtml(r.label) + '</span>' +
+            '<span class="text-[10px] text-slate-500">#' + (r.idx + 1) + '</span>' +
+          '</div>' +
+          '<div class="text-[11px] text-emerald-300/90 mt-1 leading-snug">' + jsText + '</div>' +
+        '</button>' +
+        '<label class="block text-[10px] font-bold uppercase text-slate-500 mt-2 mb-1">Your correction (leave empty if JS is fine)</label>' +
+        '<textarea rows="2" class="w-full p-2 rounded-lg text-xs" data-idx="' + r.idx + '" ' +
+          'placeholder="e.g. BAD: attacks unprotected pawn — GOOD: queen retreats from Nc6; keeps d-file pressure" ' +
+          'oninput="onCorrection(' + r.idx + ', this.value)">' + escapeHtml(r.correction) + '</textarea>' +
+      '</div>'
+    );
+  }).join('');
+}
+
+function onCorrection(idx, val) {
+  const r = rows.find(x => x.idx === idx);
+  if (r) r.correction = val;
+  const el = document.getElementById('row-' + idx);
+  if (el) {
+    if ((val || '').trim()) el.classList.add('has-fix');
+    else el.classList.remove('has-fix');
+  }
+}
+
+function selectMove(idx) {
+  activeIdx = idx;
+  const r = rows.find(x => x.idx === idx);
+  if (!r) return;
+  if (!board) {
+    board = Chessboard('board', {
+      position: r.fenAfter,
+      pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
+      draggable: false
+    });
+  } else {
+    board.position(r.fenAfter, false);
+  }
+  document.getElementById('board-label').textContent = r.label;
+  document.getElementById('board-fen').textContent = r.fenAfter;
+  // highlight
+  document.querySelectorAll('[id^="row-"]').forEach(el => el.style.outline = '');
+  const el = document.getElementById('row-' + idx);
+  if (el) {
+    el.style.outline = '2px solid #d4af37';
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+function filterCorrectedOnly() {
+  showOnlyCorrected = true;
+  renderList();
+}
+
+function showAllMoves() {
+  showOnlyCorrected = false;
+  renderList();
+}
+
+function buildAndCopyReport(correctedOnly) {
+  const side = weSide();
+  const list = correctedOnly
+    ? rows.filter(r => (r.correction || '').trim())
+    : rows;
+
+  if (!list.length) {
+    alert(correctedOnly
+      ? 'No corrections typed yet. Fix at least one move, or choose “Copy all moves”.'
+      : 'Annotate a PGN first.');
+    return;
+  }
+
+  const lines = [];
+  lines.push('ANNOTATION CORRECTION REPORT');
+  lines.push('We play: ' + side);
+  lines.push('Total moves in PGN: ' + rows.length);
+  lines.push('Entries in this report: ' + list.length);
+  lines.push('---');
+
+  list.forEach((r, n) => {
+    lines.push('');
+    lines.push('[' + (n + 1) + '] ' + r.label);
+    lines.push('FEN_BEFORE: ' + r.fenBefore);
+    lines.push('FEN_AFTER:  ' + r.fenAfter);
+    lines.push('JS: ' + (r.jsSummary || '(none)'));
+    if (r.jsReasons && r.jsReasons.length) {
+      lines.push('JS_REASONS: ' + r.jsReasons.join(' | '));
+    }
+    lines.push('CORRECTION: ' + ((r.correction || '').trim() || '(none — JS accepted)'));
+  });
+
+  lines.push('');
+  lines.push('--- END REPORT ---');
+
+  const text = lines.join('\n');
+  document.getElementById('report-out').value = text;
+
+  let copied = false;
+  try {
+    navigator.clipboard.writeText(text);
+    copied = true;
+  } catch (e) {
+    const box = document.getElementById('report-out');
+    box.focus();
+    box.select();
+    try { document.execCommand('copy'); copied = true; } catch (e2) {}
+  }
+  setStatus(copied
+    ? 'Report copied (' + list.length + ' entries) — paste into Grok chat'
+    : 'Report ready — select the box and copy manually');
+  if (copied) alert('Report copied to clipboard.\nPaste it into the Grok chat.');
+}
+
+function escapeHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+window.addEventListener('resize', function () {
+  if (board) board.resize();
+});
+</script>
+</body>
+</html>
