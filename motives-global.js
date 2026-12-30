@@ -91,9 +91,22 @@
     function collectPawnReasons(before, move, after, out) {
         const reasons = out.reasons;
 
-        // 1. Gain space
-        if (isSpaceGainingPawn(before, move)) {
-            reasons.push('gains space');
+        // Pawn captures / exchanges: never "gains space" — prefer open files / release tension
+        const isPawnCapture = !!(move.captured);
+
+        // 1. Gain space (only non-capturing advances that cross into enemy half / 4th-5th)
+        if (!isPawnCapture && isSpaceGainingPawn(before, move)) {
+            // Opening central pawns: prefer concrete centre language
+            const san = (move.san || '').replace(/[+#]/g, '');
+            if (san === 'd4' || san === 'd5' || san === 'e4' || san === 'e5' || san === 'c4' || san === 'c5') {
+                reasons.push('controls the centre with a pawn');
+            } else {
+                reasons.push('gains space');
+            }
+        }
+
+        if (isPawnCapture) {
+            reasons.push('releases the tension / exchanges pawns');
         }
 
         // 2. Open file(s) for our pieces
@@ -108,7 +121,7 @@
             reasons.push('opens the diagonal for our ' + openedDiags.join('/'));
         }
 
-        // 4. Threaten to attack a piece (or prepare an attack)
+        // 4. Pressure on a piece (never "attacks a square")
         const attackThreat = pawnThreatensPiece(before, move, after);
         if (attackThreat) {
             reasons.push(attackThreat);
@@ -133,11 +146,8 @@
             }
         }
 
-        // 7. Attacks a square (especially a key central or outpost square)
-        const attackedSq = importantSquareAttackedByPawn(after, move);
-        if (attackedSq) {
-            reasons.push('attacks the ' + attackedSq + ' square');
-        }
+        // 7. Do NOT claim "attacks a square" — squares are not attacked in commentary.
+        //    Early e6/d6/e3/d3 only prepare development or a later central break.
 
         // 8. Reinforces / solidifies a piece or square
         const reinforce = pawnReinforces(before, move, after);
@@ -145,14 +155,24 @@
             reasons.push(reinforce);
         }
 
-        // Prophylaxis / preparing development (e2-e3, a3, h3, a6, h6…)
-        if (isProphylacticPawn(before, move)) {
+        // Fianchetto preparation: g3/g6/b3/b6 while the nearby bishop is still home
+        const fianchetto = fianchettoPrepLabel(before, move);
+        if (fianchetto) {
+            reasons.push(fianchetto);
+        } else if (isProphylacticPawn(before, move)) {
             reasons.push(prophylaxisLabel(move));
         }
 
-        // Early e3/d3 preparing development
+        // Early e3/d3/e6/d6: prepare bishop development and/or a d5/e5/d4/e4 break — not space
         if (isEarlyDevelopmentPrep(before, move)) {
-            reasons.push('prepares development of the bishop / queen');
+            const san = move.san.replace(/[+#]/g, '');
+            if (san === 'e6' || san === 'e3') {
+                reasons.push('prepares development of the bishop and supports a later d5/d4 break');
+            } else if (san === 'd6' || san === 'd3') {
+                reasons.push('prepares development of the bishop and supports a later e5/e4 break');
+            } else {
+                reasons.push('prepares development of the bishop / queen');
+            }
         }
     }
 
@@ -163,38 +183,47 @@
     function collectKnightReasons(before, move, after, out) {
         const reasons = out.reasons;
 
-        // Development with tempo
+        // Capture: exchange if the knight can be taken back
+        if (move.captured) {
+            if (isEnPrise(after, move)) {
+                reasons.push('exchanges material');
+            } else {
+                reasons.push('wins material');
+            }
+        }
+
+        // Development with tempo (strict)
         if (isDevelopment(before, move) && createsTempo(before, move, after)) {
             reasons.push('develops with tempo');
         } else if (isDevelopment(before, move)) {
             reasons.push('develops the knight');
         }
 
-        // Threatens to win the bishop pair (NxB when we still have two bishops)
+        // Threatens the bishop pair
         if (threatensBishopPair(before, move, after)) {
-            reasons.push('threatens to win the bishop pair');
+            reasons.push('threatens the bishop pair');
         }
 
-        // Threatens a fork
+        // Real fork only
         const fork = threatensFork(before, move, after);
         if (fork) {
             reasons.push(fork);
         }
 
-        // Attacks a piece / square
+        // Attack / pressure (strict — no attack on pawn-defended units)
         const attack = pieceAttacksSomething(before, move, after);
-        if (attack) {
-            reasons.push(attack);
-        }
+        if (attack) reasons.push(attack);
+        const pressure = putsPressureOn(before, move, after);
+        if (pressure) reasons.push(pressure);
 
-        // Protects a piece
         const protect = protectsPiece(before, move, after);
-        if (protect) {
-            reasons.push(protect);
-        }
+        if (protect) reasons.push(protect);
 
-        // Outpost / improvement
-        if (GOOD_KNIGHT_SQUARES.has(move.to) && !isDevelopment(before, move)) {
+        // Strong central knight: d4/e4/d5/e5 and not en prise
+        const centralKnight = new Set(['d4', 'e4', 'd5', 'e5']);
+        if (centralKnight.has(move.to) && !isEnPrise(after, move)) {
+            reasons.push('centralises the knight on a strong square');
+        } else if (GOOD_KNIGHT_SQUARES.has(move.to) && !isDevelopment(before, move) && !isEnPrise(after, move)) {
             reasons.push('improves the knight toward a strong square');
         }
     }
@@ -218,13 +247,19 @@
             return; // stop here — defense was the real point
         }
 
+        // Pin is more precise than generic tempo when applicable
+        const pin = createsPin(before, move, after);
+        if (pin) {
+            reasons.push(pin);
+        }
+
         // Puts pressure (strict rules)
         const pressure = putsPressureOn(before, move, after);
         if (pressure) {
             reasons.push(pressure);
         }
 
-        // Develops with tempo (only when not answering a check)
+        // Develops with tempo only under strict rule (attacks R/Q while protected)
         if (isDevelopment(before, move) && createsTempo(before, move, after)) {
             reasons.push('develops with tempo');
         } else if (isDevelopment(before, move)) {
@@ -247,9 +282,13 @@
             reasons.push('controls the long diagonal');
         }
 
-        // Threatens material (Bx…)
+        // Capture: exchange if recapturable, otherwise wins material
         if (move.captured) {
-            reasons.push('wins material with ' + move.san);
+            if (isEnPrise(after, move)) {
+                reasons.push('exchanges / releases the tension with ' + move.san);
+            } else {
+                reasons.push('wins material with ' + move.san);
+            }
         } else {
             const threatCap = threatensCapture(before, move, after);
             if (threatCap) reasons.push(threatCap);
@@ -314,6 +353,23 @@
     function collectQueenReasons(before, move, after, out) {
         const reasons = out.reasons;
 
+        // Retreat: queen was under attack on the from-square (e.g. Nc6 hitting Qd4 → Qd2)
+        const opp = move.color === 'w' ? 'b' : 'w';
+        const wasAttacked = attackersOfSquare(before, move.from, opp).length > 0;
+        const stillAttacked = attackersOfSquare(after, move.to, opp).length > 0;
+        if (wasAttacked && !stillAttacked) {
+            reasons.push('retreats the queen to safety from the attack');
+            // May still keep pressure along a file/diagonal — note lightly
+            const fileSame = move.from[0] === move.to[0];
+            if (fileSame) {
+                reasons.push('keeps pressure along the ' + move.to[0] + '-file');
+            }
+            // Do not pile on weak "attacks unprotected pawn" noise for a clear retreat
+            const protect = protectsPiece(before, move, after);
+            if (protect) reasons.push(protect);
+            return;
+        }
+
         // Protecting a friendly piece is often the real idea (e.g. Qf5 protecting Nh5)
         const protect = protectsPiece(before, move, after);
         if (protect) {
@@ -335,16 +391,20 @@
             reasons.push('develops the queen');
         }
 
-        // Threatens material
+        // Capture: exchange if recapturable
         if (move.captured) {
-            reasons.push('wins material');
+            if (isEnPrise(after, move)) {
+                reasons.push('exchanges material');
+            } else {
+                reasons.push('wins material');
+            }
         } else {
             const threatCap = threatensCapture(before, move, after);
             if (threatCap) reasons.push(threatCap);
         }
 
-        // Our queen may be trapped
-        if (isQueenDangerouslyPlaced(after, move)) {
+        // Our queen may be trapped — only if truly deep and not a simple recapture exchange
+        if (!move.captured && isQueenDangerouslyPlaced(after, move)) {
             reasons.push('WARNING: our queen is deep / restricted and may become trapped');
             out.warnings.push('our queen may be trapped / misplaced');
         }
@@ -369,10 +429,38 @@
     function collectKingReasons(before, move, after, out) {
         if (move.flags && (move.flags.includes('k') || move.flags.includes('q'))) {
             out.reasons.push(move.flags.includes('k') ? 'castles kingside' : 'castles queenside');
-            out.reasons.push('improves king safety and connects the rooks');
+            out.reasons.push('improves king safety');
+            // Connects rooks only if the back rank between them is empty
+            if (rooksConnected(after, move.color)) {
+                out.reasons.push('connects the rooks');
+            }
         } else if (isKingFleeing(before, move, after)) {
             out.reasons.push('moves the king out of danger');
+        } else {
+            // Quiet king improve (e.g. Kg7 in endgame without queens)
+            const hasQueens = countPiece(after, 'q', 'w') + countPiece(after, 'q', 'b') > 0;
+            if (!hasQueens) {
+                out.reasons.push('improves the king position (no queens — king can approach the centre)');
+            }
         }
+    }
+
+    function rooksConnected(game, color) {
+        const back = BACK_RANK[color];
+        const rooks = [];
+        const files = 'abcdefgh';
+        for (let f = 0; f < 8; f++) {
+            const sq = files[f] + back;
+            const p = game.get(sq);
+            if (p && p.type === 'r' && p.color === color) rooks.push(f);
+        }
+        if (rooks.length < 2) return false;
+        const a = Math.min(rooks[0], rooks[1]);
+        const b = Math.max(rooks[0], rooks[1]);
+        for (let f = a + 1; f < b; f++) {
+            if (game.get(files[f] + back)) return false;
+        }
+        return true;
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -617,26 +705,66 @@
     }
 
     function createsTempo(before, move, after) {
-        // Answering a check is defense, not "tempo on the checker"
+        // User rule: develop with tempo only when the new piece attacks a GREATER
+        // piece (rook, queen, or king) AND our developing piece is itself protected.
+        // Attacking a knight/bishop with a bishop is pressure, not tempo.
         if (before.in_check() && !after.in_check()) return false;
+        if (after.in_check()) return true; // check is always a tempo
 
-        // Giving check is always a tempo
-        if (after.in_check()) return true;
-
-        // Does the moved piece now attack an unprotected piece?
-        const attacks = getCapturesAvailable(after, move.color);
         const opp = move.color === 'w' ? 'b' : 'w';
+        const ourDef = countDefenders(after, move.to, move.color);
+        const weAreProtected = ourDef.total > 0;
+
+        const attacks = getCapturesAvailable(after, move.color);
         for (const cap of attacks) {
             if (cap.from !== move.to) continue;
-            const def = countDefenders(after, cap.to, opp);
-            // Only unprotected targets create a real tempo
-            if (def.total === 0) return true;
-            // Or higher-value piece defended by only one officer (no pawn)
             const targetVal = PIECE_VALUES[cap.captured] || 0;
-            const ourVal    = PIECE_VALUES[move.piece] || 0;
-            if (targetVal > ourVal && def.byPawn === 0 && def.byOfficer <= 1) return true;
+            // Greater piece only: R=5, Q=9, K treated via in_check already
+            if (targetVal >= 5 && weAreProtected) return true;
         }
         return false;
+    }
+
+    /**
+     * Pin: our piece pressures an enemy unit so that if it moves, we can take
+     * a greater piece behind it, or the king would be exposed.
+     */
+    function createsPin(before, move, after) {
+        if (!['b', 'r', 'q'].includes(move.piece)) return null;
+        const opp = move.color === 'w' ? 'b' : 'w';
+        // Look along rays from move.to for enemy piece then greater piece/king beyond
+        const dirs = move.piece === 'b'
+            ? [[1,1],[1,-1],[-1,1],[-1,-1]]
+            : move.piece === 'r'
+            ? [[1,0],[-1,0],[0,1],[0,-1]]
+            : [[1,1],[1,-1],[-1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]];
+        const files = 'abcdefgh';
+        const f0 = move.to.charCodeAt(0) - 97;
+        const r0 = parseInt(move.to[1], 10);
+        for (const [df, dr] of dirs) {
+            let mid = null;
+            for (let s = 1; s <= 7; s++) {
+                const f = f0 + df * s;
+                const r = r0 + dr * s;
+                if (f < 0 || f > 7 || r < 1 || r > 8) break;
+                const sq = files[f] + r;
+                const p = after.get(sq);
+                if (!p) continue;
+                if (p.color === move.color) break;
+                if (!mid) {
+                    mid = { sq, type: p.type };
+                    continue;
+                }
+                // Second enemy piece along the ray
+                const midVal = PIECE_VALUES[mid.type] || 0;
+                const backVal = PIECE_VALUES[p.type] || 0;
+                if (p.type === 'k' || backVal > midVal) {
+                    return 'pins the ' + (PIECE_NAMES[mid.type] || mid.type) + ' on ' + mid.sq;
+                }
+                break;
+            }
+        }
+        return null;
     }
 
     function threatensBishopPair(before, move, after) {
@@ -651,19 +779,61 @@
     }
 
     function threatensFork(before, move, after) {
+        // Real fork (user rule): the forking piece cannot simply be captured,
+        // and it attacks two or more greater pieces (N/B/R/Q/K).
+        // Capturing a pawn and landing on a square that hits Q+N is a SACRIFICE, not a fork.
         if (move.piece !== 'n' && move.piece !== 'q' && move.piece !== 'b') return null;
-        // After the move, count valuable enemy pieces attacked by the moved piece
+
+        // If we just captured a pawn (or lower-value unit) and our piece is now en prise, not a fork
+        const opp = move.color === 'w' ? 'b' : 'w';
+        const ourOnTo = countDefenders(after, move.to, opp); // attackers of our piece = defenders from opp's view
+        // attackersOfSquare counts who can capture on move.to — those are enemy attackers of our piece
+        const enemyAttackers = attackersOfSquare(after, move.to, opp);
+        const safe = enemyAttackers.length === 0;
+
         const captures = getCapturesAvailable(after, move.color)
             .filter(c => c.from === move.to && PIECE_VALUES[c.captured] >= 3);
-        if (captures.length >= 2) {
-            const names = captures.map(c => PIECE_NAMES[c.captured] || c.captured);
-            return 'threatens a fork on ' + names.join(' and ');
-        }
-        // Also check + attack pattern
+
+        // Check + piece is a classic fork pattern even if the checker can be taken carefully
         if (after.in_check() && captures.length >= 1) {
             return 'threatens a fork (check + attack)';
         }
+
+        if (captures.length >= 2 && safe) {
+            const names = captures.map(c => PIECE_NAMES[c.captured] || c.captured);
+            return 'threatens a fork on ' + names.join(' and ');
+        }
+
+        // Capturing a pawn while attacking a queen is a sacrifice / tactic, not "a fork"
+        if (move.captured === 'p' && captures.length >= 1 && !safe) {
+            return null; // let isSacrifice / attacks handle it
+        }
         return null;
+    }
+
+    /**
+     * Who attacks a square (regardless of what sits on it).
+     * chess.js only generates captures of ENEMY pieces, so we must temporarily
+     * clear the square and place a dummy enemy unit before asking for moves.
+     * Returns verbose move objects from attacking pieces.
+     */
+    function attackersOfSquare(game, sq, byColor) {
+        try {
+            const fen = game.fen();
+            const parts = fen.split(' ');
+            const temp = new Chess(fen);
+            temp.remove(sq);
+            const enemy = byColor === 'w' ? 'b' : 'w';
+            // Dummy enemy unit so capture-moves to this square are generated
+            temp.put({ type: 'p', color: enemy }, sq);
+            const p2 = temp.fen().split(' ');
+            p2[1] = byColor;
+            p2[3] = '-';
+            if (!temp.load(p2.join(' '))) return [];
+            return temp.moves({ verbose: true }).filter(m => m.to === sq);
+        } catch (e) {
+            return [];
+        }
     }
 
     /**
@@ -672,7 +842,7 @@
      * "Officer" = knight, bishop, rook, queen, king (not pawn).
      */
     function countDefenders(game, sq, defenderColor) {
-        const caps = getCapturesAvailable(game, defenderColor).filter(c => c.to === sq);
+        const caps = attackersOfSquare(game, sq, defenderColor);
         let byPawn = 0, byOfficer = 0;
         for (const c of caps) {
             if (c.piece === 'p') byPawn++;
@@ -683,25 +853,28 @@
 
     /**
      * STRICT attack rule (user):
-     * A piece can only "attack" an unprotected piece (zero defenders).
-     * Never claim attack on something guarded by a pawn or any piece.
+     * - "Attack" only an unprotected piece (zero defenders).
+     * - Never "attack" a lower-value piece that has any protection
+     *   (e.g. knight does not "attack" a pawn guarded by anything).
+     * - Never claim attack on something guarded by a pawn.
      */
     function pieceAttacksSomething(before, move, after) {
-        // If this move blocked a check, do not reframe it as an attack on the checking piece
         if (before.in_check() && !after.in_check()) return null;
 
         const captures = getCapturesAvailable(after, move.color)
             .filter(c => c.from === move.to);
         if (!captures.length) return null;
         const opp = move.color === 'w' ? 'b' : 'w';
+        const ourVal = PIECE_VALUES[move.piece] || 0;
 
         const hanging = [];
         for (const cap of captures) {
             const def = countDefenders(after, cap.to, opp);
-            // Only truly unprotected targets count as "attacks"
-            if (def.total === 0) {
-                hanging.push(cap);
-            }
+            if (def.total !== 0) continue;
+            const targetVal = PIECE_VALUES[cap.captured] || 0;
+            // Do not call attacking a cheaper unit "an attack" unless it is free
+            // (already free here). Free pawns are ok to mention as hanging pawns.
+            hanging.push(cap);
         }
         if (!hanging.length) return null;
         hanging.sort((a, b) => (PIECE_VALUES[b.captured] || 0) - (PIECE_VALUES[a.captured] || 0));
@@ -711,34 +884,44 @@
 
     /**
      * STRICT pressure rule (user):
-     * - Never pressure a piece that is protected by a pawn.
-     * - Only pressure a piece that is protected by exactly one officer (and no pawn).
-     * - Hanging pieces are already covered by "attacks".
+     * - Never pressure a piece protected by a pawn.
+     * - Pressure when we can capture equal/greater value, or a piece
+     *   protected only by officers (not pawns) — including by a queen.
+     * - Knight attacking a pawn protected by a piece (no pawn): pressure.
+     * - Knight attacking a pawn protected by a pawn: silence.
      */
     function putsPressureOn(before, move, after) {
-        // Blocking a check is defense, not pressure on the checker
         if (before.in_check() && !after.in_check()) return null;
 
         const captures = getCapturesAvailable(after, move.color)
             .filter(c => c.from === move.to);
         const opp = move.color === 'w' ? 'b' : 'w';
+        const ourVal = PIECE_VALUES[move.piece] || 0;
 
         for (const cap of captures) {
             const target = after.get(cap.to);
             if (!target) continue;
             const def = countDefenders(after, cap.to, opp);
+            const targetVal = PIECE_VALUES[target.type] || 0;
 
-            // Protected by any pawn → never claim attack or pressure
+            // Protected by any pawn → never attack or pressure
             if (def.byPawn > 0) continue;
 
-            // Exactly one officer defender, no pawn → real pressure
-            if (def.byOfficer === 1 && def.byPawn === 0) {
-                return 'puts pressure on the ' + (PIECE_NAMES[target.type] || target.type) +
-                    ' on ' + cap.to + ' (defended by only one piece)';
+            // Equal or greater target, or officer-only defence → pressure
+            if (def.total === 0) continue; // pure attack handled elsewhere
+            if (def.byPawn === 0 && (targetVal >= ourVal || def.byOfficer >= 1)) {
+                return 'puts pressure on the ' + (PIECE_NAMES[target.type] || target.type) + ' on ' + cap.to;
             }
-            // Zero defenders handled by pieceAttacksSomething
         }
         return null;
+    }
+
+    /**
+     * True if the piece we just moved to `to` can be captured next move.
+     */
+    function isEnPrise(after, move) {
+        const opp = move.color === 'w' ? 'b' : 'w';
+        return attackersOfSquare(after, move.to, opp).length > 0;
     }
 
     function protectsPiece(before, move, after) {
@@ -938,19 +1121,16 @@
     }
 
     function isSpaceGainingPawn(before, move) {
+        // User rule: space is gained when the pawn crosses the middle of the board,
+        // or reaches the 4th rank (White) / 5th rank (Black). e6/d6/e3/d3 are NOT space.
         if (move.piece !== 'p') return false;
-        const fromRank = parseInt(move.from[1], 10);
-        const toRank   = parseInt(move.to[1], 10);
-        const advance  = move.color === 'w' ? (toRank - fromRank) : (fromRank - toRank);
-        // Typical space: d4, e4, c4, f4, b4, g4, a4, h4 and further
-        if (advance < 1) return false;
-        if (CENTRAL_SQUARES.has(move.to)) return true;
-        // Side-space: b4/b5, g4/g5, a4/a5, h4/h5
-        const sideFiles = new Set(['a','b','g','h']);
-        if (sideFiles.has(move.to[0]) && ((move.color === 'w' && toRank >= 4) || (move.color === 'b' && toRank <= 5))) {
-            return true;
+        const toRank = parseInt(move.to[1], 10);
+        if (move.color === 'w') {
+            // Must reach rank 4 or beyond (d4, e4, c4, … or further)
+            return toRank >= 4;
         }
-        return false;
+        // Black: rank 5 or below (d5, e5, …)
+        return toRank <= 5;
     }
 
     function filesOpenedByPawnMove(before, move) {
@@ -987,11 +1167,23 @@
     }
 
     function pawnThreatensPiece(before, move, after) {
+        // Pawn "threatens" a piece only if that piece is not safely defended by a pawn
         const captures = getCapturesAvailable(after, move.color)
             .filter(c => c.from === move.to && c.piece === 'p');
         if (!captures.length) return null;
-        const best = captures.sort((a, b) => (PIECE_VALUES[b.captured] || 0) - (PIECE_VALUES[a.captured] || 0))[0];
-        return 'threatens the ' + (PIECE_NAMES[best.captured] || best.captured) + ' on ' + best.to;
+        const opp = move.color === 'w' ? 'b' : 'w';
+        const useful = captures.filter(c => {
+            const def = countDefenders(after, c.to, opp);
+            return def.byPawn === 0; // can be real pressure / threat
+        });
+        if (!useful.length) return null;
+        useful.sort((a, b) => (PIECE_VALUES[b.captured] || 0) - (PIECE_VALUES[a.captured] || 0));
+        const best = useful[0];
+        const def = countDefenders(after, best.to, opp);
+        if (def.total === 0) {
+            return 'attacks the unprotected ' + (PIECE_NAMES[best.captured] || best.captured) + ' on ' + best.to;
+        }
+        return 'puts pressure on the ' + (PIECE_NAMES[best.captured] || best.captured) + ' on ' + best.to;
     }
 
     /**
@@ -1099,18 +1291,41 @@
     }
 
     function isProphylacticPawn(before, move) {
-        // a3, h3, a6, h6, g3, b3 etc. early or to stop pins / Nh5 ideas
+        // a3, h3, a6, h6 (not fianchetto) — stop pins / Nh5 ideas
         const san = move.san.replace(/[+#]/g, '');
-        const prophylaxis = new Set(['a3','h3','a6','h6','g3','b3','g6','b6']);
+        const prophylaxis = new Set(['a3','h3','a6','h6']);
         return prophylaxis.has(san);
     }
 
     function prophylaxisLabel(move) {
         const san = move.san.replace(/[+#]/g, '');
+        // Generic a/h pawn nudges — only when not already attacking a piece
         if (san === 'h3' || san === 'a3' || san === 'h6' || san === 'a6') {
-            return 'prophylaxis — prevents a pin / stops Nh5-xf4 ideas and keeps the bishop pair options';
+            return 'prophylaxis on the rook file';
         }
         return 'prophylactic pawn move';
+    }
+
+    /**
+     * Early g3/g6/b3/b6 while the neighbouring bishop is still on its home square
+     * → preparing a fianchetto (user rule).
+     */
+    function fianchettoPrepLabel(before, move) {
+        if (move.piece !== 'p') return null;
+        const san = move.san.replace(/[+#]/g, '');
+        const map = {
+            g3: { bishop: 'f1', color: 'w', side: 'kingside' },
+            b3: { bishop: 'c1', color: 'w', side: 'queenside' },
+            g6: { bishop: 'f8', color: 'b', side: 'kingside' },
+            b6: { bishop: 'c8', color: 'b', side: 'queenside' }
+        };
+        const info = map[san];
+        if (!info || info.color !== move.color) return null;
+        const b = before.get(info.bishop);
+        if (b && b.type === 'b' && b.color === move.color) {
+            return 'prepares to fianchetto the ' + info.side + ' bishop';
+        }
+        return null;
     }
 
     function isEarlyDevelopmentPrep(before, move) {
@@ -1189,13 +1404,11 @@
 
     function isDefendedByOpponent(game, sq, ourColor) {
         const opp = ourColor === 'w' ? 'b' : 'w';
-        const caps = getCapturesAvailable(game, opp);
-        return caps.some(c => c.to === sq);
+        return attackersOfSquare(game, sq, opp).length > 0;
     }
 
     function isOnlyPawnDefended(game, sq, defenderColor) {
-        const caps = getCapturesAvailable(game, defenderColor)
-            .filter(c => c.to === sq);
+        const caps = attackersOfSquare(game, sq, defenderColor);
         if (!caps.length) return false;
         return caps.every(c => c.piece === 'p');
     }
@@ -1338,10 +1551,12 @@
 
         // Primary reasons first
         if (result.reasons.length) {
-            // Deduplicate while preserving order
             const seen = new Set();
             for (const r of result.reasons) {
                 const key = r.toLowerCase();
+                // Hard ban: never comment that a move "attacks a square"
+                if (/attacks the [a-h][1-8] square/.test(key)) continue;
+                if (/attacks the [a-h][1-8]$/.test(key)) continue;
                 if (!seen.has(key)) {
                     seen.add(key);
                     parts.push(r);
